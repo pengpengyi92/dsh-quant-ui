@@ -1,0 +1,20 @@
+# Research IDE 0.2.0 · candidate review
+
+## Reproduction
+
+Node 24.18.0 on Windows. Commands in [README](../README.md) passed: TypeScript, 10 Node tests, static Vite build. With Playwright available (or PLAYWRIGHT_PATH set to its module URL) and Edge installed, run `node scripts/browser.mjs http://127.0.0.1:5262/`. The 1440×920 and 390×844 Chromium checks passed: nonblank plotted pixels, range/expand, parameter changes, worker calls, risk output, navigation and report access. Desktop additionally exercised all tabs, valid CSV, invalid JSON, Markdown download, theme, and the classic IC checkbox (-0.0528). Initial broad Explorer selector matched three buttons; corrected to exact and reran. Set UPDATE_SCREENSHOTS=1 to regenerate the seeded captures. No independent device or live host test.
+
+## Contract
+
+- [Panels](../src/core/research-contract.ts): dsh.research/1, ascending Unix ms candles, same-length typed series with null warmup, indexed markers/annotations and numeric factor, portfolio and risk objects. `node scripts/check-engine.mjs ../dsh-quant` checks the original MIT sources at 14fa9be (line endings normalized). Vendored metrics keeps its original trailing blank line.
+- CSV header `time,open,high,low,close,volume`, optionally `earnings,availableAt`. Plain numeric fields only; JSON is an array of those objects. Maximum 2 MB, 100–10,000 consecutive UTC midnight day labels. Missing/duplicate days and impossible candles rejected; moves above 20% flagged. Publication time must be no later than the day label. No adjustment, revised vintage, licensing or survivor checks beyond user provenance. Raw uploads stay in memory. Classic chart JSON is a distinct input.
+- SHA-256 covers selected parsed rows, not original file bytes. Local summaries can compare only identical data hashes. Full exported JSON contains the data and metrics. Archives are not imported as strategies. Editors parse configuration only, not executable JavaScript. Notes and changes to the working configuration are session-only.
+- Optional host: `window.dshResearch.request("readResearchPanels")` must resolve to v1 panels. Invoked only by the Tools action; displays validated portfolio totals, sends no local dataset. Tested against fixtures only. No backend, LLM, live feed, arbitrary shell or order route.
+
+## Research assumptions
+
+Synthetic 2025 prices from seeded LCG draws and a sinusoidal drift; earnings are fictitious 60-day features even for crypto symbols. The signal blends trailing price change, negative three-day return and reported earnings yield minus 5%. Optional trailing OLS residual removes absolute three-day return exposure (max 30 days). Positive signal at close t sets a long target at the next open on the rebalance clock. Fractional units, capped to cash, spread and commission on traded notional, no closing liquidation. Gross benchmark invests at first close without fees; includes the warmup. Daily Sharpe uses zero cash rate and 365 days. Weight is actual exposure, not target. Fee-adjusted fund NAV is separate from strategy returns.
+
+Time-series factor IC pairs t with t+1 close return, **not** open-fill P&L. Quintiles are retrospective diagnostics. Three chronological forward blocks use unchanged parameters and continuous positions, no retraining. Sensitivity uses the whole sample. Not a sealed holdout. Risk attribution is a single market beta and one risky sleeve; cash has zero volatility. Histogram bins are half percentage points with pooled tails.
+
+[Core](../src/core/) supplies factor statistics, correlation, equity, risk, European option, bond and fund math. [IDE](../src/models.ts) separately discounts five annual cash flows at assumed spot nodes, bumps each node 1 bp, applies parallel shocks, computes a simple one-year FX carry ratio and illustrative linear metal shocks. These are synthetic illustrations, not calibrated forecasts. The terminal accepts only run, stop, clear, report and help. Prior implementation: [classic](https://github.com/pengpengyi92/dsh-quant-ui/commit/61eb7b3c77a64460121a1452326746a7f9e25dea).

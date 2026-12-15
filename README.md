@@ -1,35 +1,55 @@
-# dsh-quant-ui
+# dsh-quant Research IDE
 
-🌐 **Live demo**: https://dsh-quant-ui.pages.dev
+An offline-first, browser-based research workspace for the [dsh-quant](https://github.com/pengpengyi92/dsh-quant) numerical engine. Methods open, secrets internal.
 
+![Actual synthetic experiment](assets/ide.png)
 
-**Jane Street 风格量化工作台** —— dsh-quant 的官方前端。
+## Latest News
+**0.2.0 candidate · 2026-12-15** — nine workspaces, traceable experiments and validated imports. No live model, brokerage connection or published release. [News](NEWS.md) · [Change log](CHANGELOG.md)
 
-加载 dsh-quant 的 chart/回测数据（粘贴 JSON 或文件），渲染：
+## Quick Start
+[Candidate demo](https://research-ide.dsh-quant-ui.pages.dev/) · [Stable site](https://dsh-quant-ui.pages.dev/) · [Mobile screenshot](assets/mobile.png)
 
-- 📈 K 线 + 均线叠加 + 买卖点标记（Lightweight Charts，TradingView 出品）
-- 📉 回测净值曲线 / 基金费后净值对比
-- 🏦 量化基金模拟卡（1 亿起步 · NAV 1.00 · 管理费/高水位提成）
-- ✅ 指标选择器（Sharpe/Return/MaxDD 必有 + 可选指标勾选显示）
-
-## 使用
+Use Node 24 with dependencies provisioned from the committed lockfile. Run from this directory:
 
 ```sh
-npm install
-npm run dev      # http://localhost:5173（自动加载示例数据 public/sample.json）
-npm run build    # 产出 dist/（静态部署）
+node node_modules/typescript/bin/tsc --noEmit
+node --test tests/*.test.mjs
+node node_modules/vite/bin/vite.js build
+node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 5262
 ```
 
-示例数据由 dsh-quant 生成：`npx tsx demos/gen-ui-demo-data.ts`（在 dsh-quant 仓库）。
+## Product Overview
+Explore simulated daily markets, test a hypothesis, compare the result against a passive benchmark, and export the evidence. Synthetic BTC/ETH labels denote scenarios, not historical quotations.
 
-## 设计
+## Research IDE
+Select a project preset, edit parameters or JSON, then run. The worker is cancellable. Notes stay in memory. Up to 30 summaries (including filenames and hypotheses) persist locally; clear them in Settings. The JSON export includes raw bars. Use only non-sensitive, authorized inputs. Classic charts remain at `?classic=1`.
 
-克制浅色 + 橙色点缀 + 等宽数据（Jane Street 美学）× Lightweight Charts 引擎。
-数据协议与 dsh-quant 的 chart 输出一致（candles/series/annotations）。
+## Architecture
+![Browser components](assets/architecture/ide.svg)
 
-## 路线
+[dsh-quant system](assets/architecture/system.svg) · [Research IDE](assets/architecture/ide.svg) · [Research workflow](assets/architecture/workflow.svg) · [Research tool lifecycle](assets/architecture/agent.svg) · [Experiment lifecycle](assets/architecture/experiment.svg)
 
-- [x] 0.1.0 工作台（K线/净值/基金卡/指标选择器/JSON 加载）
-- [ ] dsh client plugin（ConversationNodeDefinition，成为 dsh 内真实节点）
-- [ ] dsh-chart 通用协议提炼
-- [ ] 数据标注可视化（severity 红/黄/绿）
+## Core Modules
+Data Explorer, Alpha, Strategy, Portfolio, Risk, FICC, Execution, Experiments and Reports. Tool selection executes the common pipeline with a selected result. The assistant is rule-based; no LLM traffic.
+
+## Research Workflow
+Daily OHLCV → timestamp checks → lagged factor diagnostics → next-open orders → cash reconciliation → risk and fee analysis → Markdown or JSON. [Assumptions and schema](docs/RESEARCH.md).
+
+## Examples and Demos
+The default seed 170 loses to buy & hold after costs. Compare a 25-day lookback against 20 on the same data. This is parameter sensitivity, not fresh out-of-sample evidence.
+
+## Documentation
+[Review and testing](docs/RESEARCH.md) · [Benchmark](BENCHMARK_CARD.md) · [Earlier workbench](https://github.com/pengpengyi92/dsh-quant-ui/blob/61eb7b3c77a64460121a1452326746a7f9e25dea/README.md).
+
+## Development Roadmap
+[Priorities](TODO.md): independently tested host integration, session calendars, multiple assets and reviewed data rights.
+
+## Contributing
+Use public or synthetic fixtures. Include a failing case, a test for future data leakage and an explicit scope statement. Never commit API keys or private datasets.
+
+## Acknowledgements
+[dsh-quant contributors](src/core/LICENSE) · [TradingView Lightweight Charts](https://www.tradingview.com/) · [Lucide](LICENSE-lucide).
+
+## License
+[MIT](LICENSE). Embedded modules and icons retain their notices.
