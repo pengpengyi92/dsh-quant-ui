@@ -1,12 +1,14 @@
 {
   "name": "dsh-quant-ui",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": false,
   "type": "module",
-  "description": "Jane Street-style quant workbench for dsh-quant — render K-lines, equity curves, factor charts and fund simulations from dsh-quant chart data",
+  "description": "dsh-quant Research IDE: local-first quantitative experiments",
   "license": "MIT",
   "scripts": {
     "dev": "vite",
+    "test": "node --test tests/*.test.mjs",
+    "typecheck": "tsc --noEmit",
     "build": "vite build",
     "preview": "vite preview"
   },

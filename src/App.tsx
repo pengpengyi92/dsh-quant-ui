@@ -3,6 +3,7 @@
  * 加载 dsh-quant 的 chart/回测数据（JSON 粘贴、文件或内嵌示例），
  * 渲染 K 线、净值曲线、指标选择器与基金模拟卡。
  */
+import {checkBars} from './core/research-contract.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AreaSeries,
@@ -11,7 +12,7 @@ import {
   LineSeries,
   createChart,
   createSeriesMarkers,
-  type IChartApi,
+  type IChartApi, type UTCTimestamp,
 } from 'lightweight-charts'
 
 // ── dsh-quant demo 数据模型（与 dsh-quant 的 chart 协议一致） ──
@@ -34,6 +35,22 @@ interface DemoData {
 }
 
 
+function parseDemo(input:unknown){
+  const d=input as DemoData
+  if(!Array.isArray(d?.candles))throw Error('Missing candles')
+  checkBars(d.candles.map(b=>({...b,time:b.openTime})))
+  const valid=(a:number)=>(Number.isInteger(a)&&a>=0&&a<d.candles.length)
+  const series=(x:unknown,nullable=false)=>Array.isArray(x)&&x.length===d.candles.length&&x.every(v=>Number.isFinite(v)||(nullable&&v===null))
+  if(!series(d.equity?.values)||!Array.isArray(d.overlays)||d.overlays.length>50||
+    !d.overlays.every(o=>typeof o?.name==='string'&&series(o.values,true))||
+    !Array.isArray(d.trades)||!d.trades.every(t=>valid(t?.entryIndex)&&(t.exitIndex===null||valid(t.exitIndex)&&t.exitIndex>=t.entryIndex))||
+    !REQUIRED.every(k=>Number.isFinite(d.metrics?.[k]))||
+    !Object.keys(METRIC_LABELS).every(k=>d.metrics[k]==null||Number.isFinite(d.metrics[k]))||
+    ![d.symbol,d.interval,d.generatedAt,d.strategy].every(v=>v===undefined||typeof v==='string')||
+    (d.factor&&![d.factor.ic,d.factor.icir,d.factor.turnover].every(Number.isFinite))||
+    (d.fund&&(!series(d.fund.navNet)||![d.fund.initialCapital,d.fund.finalNavNet,d.fund.finalAum,d.fund.peakAum,d.fund.netReturnPct,d.fund.managementFeeTotal,d.fund.performanceFeeTotal].every(Number.isFinite))))throw Error('Invalid chart, trades or metrics')
+  return d
+}
 const METRIC_LABELS: Record<string, string> = {
   totalReturnPct: 'Total Return', maxDrawdownPct: 'Max Drawdown', sharpe: 'Sharpe',
   annualizedVol: 'Ann. Vol', calmar: 'Calmar', sortino: 'Sortino', winRate: 'Win Rate',
@@ -85,12 +102,12 @@ function useChart(
       autoSize: true,
     })
     chartRef.current = chart
-    const time = (i: number) => (data.candles[i]?.openTime ?? i) / 1000
+    const time = (i: number) => (data.candles[i].openTime / 1000) as UTCTimestamp
     if (kind === 'candles') {
       const s = chart.addSeries(CandlestickSeries, {
         upColor: '#1e8449', downColor: '#c0392b', wickUpColor: '#1e8449', wickDownColor: '#c0392b', borderVisible: false,
       })
-      s.setData(data.candles.map(c => ({ time: c.openTime / 1000, open: c.open, high: c.high, low: c.low, close: c.close })))
+      s.setData(data.candles.map(c => ({ time: (c.openTime / 1000) as UTCTimestamp, open: c.open, high: c.high, low: c.low, close: c.close })))
       const palette = ['#ff6a00', '#2563eb', '#7c3aed']
       data.overlays.forEach((o, i) => {
         const line = chart.addSeries(LineSeries, { color: palette[i % 3], lineWidth: 1, priceLineVisible: false })
@@ -135,7 +152,8 @@ export default function App() {
 
   const loadText = useCallback(() => {
     try {
-      const d = JSON.parse(text) as DemoData
+      if(text.length>2000000)throw Error("2 MB maximum")
+      const d = parseDemo(JSON.parse(text))
       setData(d)
     } catch (e) {
       alert('JSON 解析失败：' + (e as Error).message)
@@ -145,7 +163,7 @@ export default function App() {
   useEffect(() => {
     fetch('./sample.json')
       .then(r => r.json())
-      .then(d => setData(d as DemoData))
+      .then(d => {const sample=parseDemo(d);setData(prev=>prev??sample)})
       .catch(() => { /* no sample */ })
   }, [])
 
@@ -161,7 +179,7 @@ export default function App() {
   const fmtFund = (v: number) => (v / 1e8).toFixed(3) + ' 亿'
 
   return (
-    <div className="wrap">
+    <div className="wrap"><a href="./">Research IDE</a>
       {whale && <div className="whale">🐋</div>}
       <header>
         <h1
@@ -199,7 +217,7 @@ export default function App() {
           <input type="file" accept=".json" style={{ display: 'none' }} onChange={async e => {
             const f = e.target.files?.[0]
             if (!f) return
-            setData(JSON.parse(await f.text()))
+            try{if(f.size>2000000)throw Error('2 MB maximum');setData(parseDemo(JSON.parse(await f.text())))}catch(err){alert(String(err))}
           }} />
         </label>
       </div>
@@ -231,10 +249,11 @@ export default function App() {
         <>
           <div className="section-title">Performance <span style={{ textTransform: 'none', letterSpacing: 0, color: 'var(--muted)' }}>(● required)</span></div>
           <div className="cards">
+            {data.factor && (['ic','icir','turnover'] as const).filter(k=>shown.has(k)).map(k=><Card key={k} label={'Factor '+k.toUpperCase()} value={data.factor![k].toFixed(4)}/>)}
             {Object.keys(METRIC_LABELS).filter(k => shown.has(k)).map(k => {
               const v = data.metrics[k]
               const tone = (k === 'totalReturnPct' || k === 'avgPeriodReturnPct') ? (v! >= 0 ? 'pos' : 'neg') : undefined
-              return <Card key={k} label={METRIC_LABELS[k] + (REQUIRED.includes(k) ? ' ●' : '')} value={METRIC_FMT[k](v)} tone={tone} />
+              return <Card key={k} label={METRIC_LABELS[k] + (REQUIRED.includes(k) ? ' ●' : '')} value={v==null&&k!=="profitFactor"?"N/A":METRIC_FMT[k](v)} tone={tone} />
             })}
           </div>
           <div className="section-title">Optional Metrics — select</div>
