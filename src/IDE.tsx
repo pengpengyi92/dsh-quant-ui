@@ -83,6 +83,7 @@ export default function IDE() {
     [tool, pick] = useState<Tool>('pipeline'),
     [remote, hostData] = useState('')
   const worker = useRef<Worker>()
+  const measured = useRef<Dataset>()
   const add = (...lines: string[]) =>
     log((old) => [...lines.map((s) => stamp() + ' ' + s), ...old].slice(0, 100))
   function go(key: Lab) {
@@ -129,6 +130,7 @@ export default function IDE() {
           return
         }
         const m = experiment.meta
+        measured.current = data
         result(experiment)
         stop()
         const next = [m, ...records].slice(0, 30)
@@ -195,7 +197,7 @@ export default function IDE() {
     dirty =
       m &&
       (JSON.stringify(m.config) !== JSON.stringify(config) ||
-        m.name !== dataset.name ||
+        measured.current !== dataset ||
         from !== m.from ||
         to !== m.to ||
         question !== m.hypothesis)
@@ -243,10 +245,10 @@ export default function IDE() {
         >
           <Icon name="Menu" />
         </button>
-        <div className="brand">
+        <a className="brand" href="https://research-ide.dsh-quant-site.pages.dev/" title="Project overview" target="_blank" rel="noreferrer">
           <img src="./whale.svg" alt="" />
           dsh-quant <small>IDE</small>
-        </div>
+        </a>
         <button className="desktop" title="Toggle explorer" onClick={() => sidebar(!left)}>
           <Icon name="PanelLeft" />
         </button>
@@ -379,7 +381,7 @@ export default function IDE() {
                 </div>
               </div>
               <span className="spacer" />
-              {dirty && <span className="warn">Pending edits</span>}
+              {dirty && <span className="warn">Last completed run</span>}
               <button
                 title="Export experiment JSON with data"
                 className="outline"

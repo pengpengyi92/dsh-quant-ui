@@ -2,7 +2,7 @@
 
 ## Reproduction
 
-Node 24.18.0 on Windows. Commands in [README](../README.md) passed: TypeScript, 10 Node tests, static Vite build. With Playwright available (or PLAYWRIGHT_PATH set to its module URL) and Edge installed, run `node scripts/browser.mjs http://127.0.0.1:5262/`. The 1440×920 and 390×844 Chromium checks passed: nonblank plotted pixels, range/expand, parameter changes, worker calls, risk output, navigation and report access. Desktop additionally exercised all tabs, valid CSV, invalid JSON, Markdown download, theme, and the classic IC checkbox (-0.0528). Initial broad Explorer selector matched three buttons; corrected to exact and reran. No independent device or live host test.
+Node 24.18.0 on Windows. Commands in [README](../README.md) passed: TypeScript, 10 Node tests, static Vite build. With Playwright available (or PLAYWRIGHT_PATH set to its module URL) and Edge installed, run `node scripts/browser.mjs http://127.0.0.1:5262/`. The 1440×920 and 390×844 Chromium checks passed: nonblank plotted pixels, range/expand, parameter changes, worker calls, risk output, navigation and report access. Desktop additionally exercised all tabs, valid CSV, invalid JSON, Markdown download, theme, and the classic IC checkbox (-0.0528). Initial broad Explorer selector matched three buttons; corrected to exact and reran. Set UPDATE_SCREENSHOTS=1 to regenerate the seeded captures. No independent device or live host test.
 
 ## Contract
 

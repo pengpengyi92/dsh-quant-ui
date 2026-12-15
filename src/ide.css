@@ -139,6 +139,7 @@ header {
   border-bottom: 1px solid var(--line);
 }
 .brand {
+  padding: 0;
   font-size: 17px;
   font-weight: 650;
   color: var(--text);

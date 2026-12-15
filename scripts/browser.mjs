@@ -16,8 +16,9 @@ try {
     const click = (name) => page.getByRole('button', { name, exact: true }).first().click()
     await page.goto(base)
     await page.locator('.metrics').getByText('+39.02%').waitFor()
+    assert.equal(await page.locator('.brand').getAttribute('href'), 'https://research-ide.dsh-quant-site.pages.dev/')
     await page.waitForTimeout(500)
-    if (base.includes('127.0.0.1'))
+    if (process.env.UPDATE_SCREENSHOTS === '1')
       await page.screenshot({ path: 'assets/' + (width > 500 ? 'ide' : 'mobile') + '.png' })
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
     const graph = await page.locator('.canvas').evaluate((el) =>
@@ -70,6 +71,13 @@ try {
           buffer: Buffer.from(['time,open,high,low,close,volume', ...rows].join('\n')),
         })
       await page.locator('.subtitle').getByText('Local file').waitFor()
+      await page.locator('input[type=file]').setInputFiles({
+        name: 'fixture.csv',
+        mimeType: 'text/csv',
+        buffer: Buffer.from(['time,open,high,low,close,volume', ...rows.slice(0, 90)].join('\n')),
+      })
+      await page.locator('.output').getByText(/At least 100/).waitFor()
+      await page.getByText('Last completed run').waitFor()
       await page
         .locator('input[type=file]')
         .setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('[{}]') })
