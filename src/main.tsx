@@ -1,7 +1,10 @@
 import { Component, StrictMode, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
-import './styles.css'
+import IDE from './IDE.tsx'
+const classic = new URLSearchParams(location.search).has('classic')
+if (classic) void import('./styles.css')
+else void import('./ide.css')
 
 // 诊断层：任何运行时错误直接显示在页面上（避免白屏 + 快速定位）
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -21,18 +24,15 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
   }
 }
 
-window.addEventListener('error', e => {
+window.addEventListener('error', (e) => {
   const el = document.getElementById('root')
   if (el && el.children.length === 0) {
-    el.innerHTML = '<pre style="padding:32px;color:#c0392b;font-family:Menlo,monospace;font-size:13px">加载错误: ' +
-      String(e.message) + '</pre>'
+    el.textContent = String(e.message)
   }
 })
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
+    <ErrorBoundary>{classic ? <App /> : <IDE />}</ErrorBoundary>
   </StrictMode>,
 )
