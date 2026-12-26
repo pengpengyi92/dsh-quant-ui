@@ -4,7 +4,7 @@
  * 渲染 K 线、净值曲线、指标选择器与基金模拟卡。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import IdeShell from './ide/IdeShell'
+import IdeShell from './ide/IdeShellV021'
 import {
   AreaSeries,
   CandlestickSeries,
