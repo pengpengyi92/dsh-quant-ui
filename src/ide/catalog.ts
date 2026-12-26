@@ -9,11 +9,15 @@ export interface CatalogLink {
 export interface CatalogResource {
   id: string
   name: string
-  module: ModuleKey
+  module: ModuleKey | 'UNASSIGNED'
+  modules?: ModuleKey[]
   category: string
   description: string
-  status: 'Reference' | 'Discovery only' | 'Public SDK'
+  status: string
   links: CatalogLink[]
+  publication?: { title: string; authors: string; year: number; venue: string; summary: string; ssrn: string; nber: string }
+  entries?: Record<string, unknown>[]
+  access?: Record<string, unknown> | null
 }
 
 export const MODULES: { key: ModuleKey; name: string; description: string; icon: string }[] = [
@@ -104,7 +108,7 @@ export const RESOURCES: CatalogResource[] = [
 
 export interface SnapshotRow {
   name: string
-  module_key: ModuleKey
+  module_key: string
   category: string
   status: string
   url: string
@@ -133,23 +137,68 @@ export const DEMO_RUNS: DemoRun[] = [
   { id: 'DEMO-RUN-003', task: 'Portfolio Risk Snapshot', module: 'PRT', schedule: 'Daily · 20:00 Asia/Shanghai', lastRun: 'Not run · sample', status: 'Pending' },
 ]
 
-export function runSnapshotQuery(sql: string): { columns: string[]; rows: SnapshotRow[]; message?: string } {
+export interface QueryRecord extends Record<string, unknown> {
+  name?: string
+  module_key?: string
+  category?: string
+  status?: string
+  url?: string
+}
+
+export function runSnapshotQuery(
+  sql: string,
+  resources: CatalogResource[] = RESOURCES,
+  contributions: Record<string, unknown>[] = [],
+): { columns: string[]; rows: QueryRecord[]; message?: string } {
   const query = sql.trim().replace(/;$/, '')
-  if (!/^select\s+/i.test(query)) throw new Error('Snapshot query mode is read-only. Only SELECT statements are supported.')
-  if (/\b(insert|update|delete|drop|alter|create|replace|attach|detach|pragma|vacuum|load_extension)\b/i.test(query)) {
-    throw new Error('Write, schema and extension operations are blocked.')
+  if (!/^select\\s+/i.test(query)) throw new Error('Catalog SQL mode is read-only. Only SELECT statements are supported.')
+  if (/\\b(insert|update|delete|drop|alter|create|replace|attach|detach|pragma|vacuum|load_extension|union|join)\\b/i.test(query)) {
+    throw new Error('Write, schema, extension, JOIN and UNION operations are blocked in catalog snapshot mode.')
   }
-  if (!/\bfrom\s+(resources|v_module_catalog|v_module_catalog_links)\b/i.test(query)) {
-    throw new Error('Snapshot mode supports FROM resources, v_module_catalog or v_module_catalog_links.')
+  const tableMatch = query.match(/\\bfrom\\s+([a-z_]+)/i)
+  const table = tableMatch?.[1]?.toLowerCase()
+  let rows: QueryRecord[]
+  if (table === 'resources' || table === 'v_module_catalog') {
+    rows = resources.map(resource => ({
+      item_id: resource.id, name: resource.name, module_key: resource.module,
+      modules: resource.modules?.join(', ') ?? resource.module,
+      category: resource.category, status: resource.status,
+      url: resource.links[0]?.url ?? '', links_count: resource.links.length,
+      description: resource.description,
+    }))
+  } else if (table === 'v_module_catalog_links' || table === 'v_catalog_links') {
+    rows = resources.flatMap(resource => resource.links.map(link => ({
+      item_id: resource.id, display_name: resource.name,
+      module_key: resource.module, link_type: link.type, label: link.label, url: link.url,
+    })))
+  } else if (table === 'v_module_research_papers' || table === 'research_publication') {
+    rows = resources.filter(resource => resource.publication).map(resource => ({
+      item_id: resource.id, title: resource.publication!.title,
+      authors_text: resource.publication!.authors, publication_year: resource.publication!.year,
+      venue: resource.publication!.venue, abstract_summary: resource.publication!.summary,
+      ssrn_id: resource.publication!.ssrn, nber_wp_id: resource.publication!.nber,
+      module_key: resource.modules?.join(', ') ?? resource.module,
+      url: resource.links.find(link => link.type === 'Paper')?.url ?? '',
+    }))
+  } else if (table === 'v_contribution_history' || table === 'contribution_record') {
+    rows = contributions as QueryRecord[]
+  } else {
+    throw new Error('Unknown catalog view. Try resources, v_module_catalog_links, v_module_research_papers or v_contribution_history.')
   }
-  const moduleMatch = query.match(/\bmodule_key\s*=\s*'?(PDAT|PAAT|PCPT|PRT|PET)'?/i)
-  const searchMatch = query.match(/\bname\s+like\s+'%([^']+)%'/i)
-  const limitMatch = query.match(/\blimit\s+(\d+)/i)
-  let rows = [...SNAPSHOT_ROWS]
-  if (moduleMatch) rows = rows.filter(row => row.module_key === moduleMatch[1].toUpperCase())
-  if (searchMatch) rows = rows.filter(row => row.name.toLowerCase().includes(searchMatch[1].toLowerCase()))
-  if (/\border\s+by\s+name\s+desc/i.test(query)) rows.sort((a, b) => b.name.localeCompare(a.name))
-  else if (/\border\s+by\s+name/i.test(query)) rows.sort((a, b) => a.name.localeCompare(b.name))
-  if (limitMatch) rows = rows.slice(0, Math.min(100, Number(limitMatch[1])))
-  return { columns: ['name', 'module_key', 'category', 'status', 'url'], rows, message: 'Executed against the bundled read-only catalog snapshot. This is not a live SQLite connection.' }
+  const moduleMatch = query.match(/\\bmodule_key\\s*=\\s*'?(PDAT|PAAT|PCPT|PRT|PET)'?/i)
+  const searchMatch = query.match(/\\b(?:name|display_name|title|contributor_login)\\s+like\\s+'%([^']+)%'/i)
+  const equalsMatch = query.match(/\\b(?:contributor_login|item_id)\\s*=\\s*'([^']+)'/i)
+  const limitMatch = query.match(/\\blimit\\s+(\\d+)/i)
+  if (moduleMatch) rows = rows.filter(row => String(row.module_key ?? '').toUpperCase().includes(moduleMatch[1].toUpperCase()))
+  if (searchMatch) rows = rows.filter(row => Object.values(row).some(value => String(value ?? '').toLowerCase().includes(searchMatch[1].toLowerCase())))
+  if (equalsMatch) rows = rows.filter(row => Object.values(row).some(value => String(value ?? '').toLowerCase() === equalsMatch[1].toLowerCase()))
+  const order = query.match(/\\border\\s+by\\s+([a-z_]+)(?:\\s+(asc|desc))?/i)
+  if (order) {
+    const key = order[1]
+    const direction = order[2]?.toLowerCase() === 'desc' ? -1 : 1
+    rows.sort((a,b) => String(a[key] ?? '').localeCompare(String(b[key] ?? ''), undefined, { numeric: true }) * direction)
+  }
+  if (limitMatch) rows = rows.slice(0, Math.min(500, Math.max(1, Number(limitMatch[1]))))
+  const columns = rows.length ? Object.keys(rows[0]) : []
+  return { columns, rows, message: `Read-only query executed against the live-fetched DSH Quant catalog snapshot (${rows.length} rows). This is a curated SELECT subset, not a full SQLite engine.` }
 }
