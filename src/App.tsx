@@ -4,6 +4,7 @@
  * 渲染 K 线、净值曲线、指标选择器与基金模拟卡。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import IdeShell from './ide/IdeShell'
 import {
   AreaSeries,
   CandlestickSeries,
@@ -119,7 +120,7 @@ function useChart(
   }, [containerRef, data, kind])
 }
 
-export default function App() {
+function ChartWorkbench() {
   const [text, setText] = useState('')
   const [data, setData] = useState<DemoData | null>(null)
   const [shown, setShown] = useState<Set<string>>(new Set(REQUIRED))
@@ -271,4 +272,9 @@ export default function App() {
 const btn: React.CSSProperties = {
   background: '#fff', border: '1px solid var(--line)', padding: '6px 14px',
   fontSize: 13, fontFamily: 'inherit', color: 'var(--ink)',
+}
+
+
+export default function App() {
+  return <IdeShell ChartWorkbench={ChartWorkbench} />
 }
