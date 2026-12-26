@@ -1,8 +1,9 @@
-import { useMemo, useState, type ComponentType } from 'react'
+import { useEffect, useMemo, useState, type ComponentType } from 'react'
 import { DEMO_RUNS, MODULES, RESOURCES, runSnapshotQuery, type CatalogResource, type ModuleKey, type SnapshotRow } from './catalog'
+import { fetchCatalogSnapshot, type CatalogSnapshot, type CatalogContribution, type CatalogModuleRelease } from './catalog-api'
 import './ide.css'
 
-type Page = 'overview' | 'database' | 'sql' | 'cron' | 'history' | 'charts' | ModuleKey
+type Page = 'overview' | 'database' | 'sql' | 'cron' | 'history' | 'charts' | 'papers' | 'contributors' | 'releases' | ModuleKey
 type Props = { ChartWorkbench: ComponentType }
 
 const MODULE_PAGE: Record<ModuleKey, string> = {
@@ -60,14 +61,14 @@ function ResourceDetail({ resource, onClose }: { resource: CatalogResource; onCl
   )
 }
 
-function SqlWorkspace() {
+function SqlWorkspace({ resources, contributions }: { resources: CatalogResource[]; contributions: CatalogContribution[] }) {
   const [sql, setSql] = useState("SELECT *\nFROM resources\nWHERE module_key = 'PDAT'\nORDER BY name;")
   const [result, setResult] = useState<{ columns: string[]; rows: SnapshotRow[]; message?: string } | null>(null)
   const [error, setError] = useState('')
   const [history, setHistory] = useState<string[]>([])
   const run = () => {
     try {
-      const next = runSnapshotQuery(sql)
+      const next = runSnapshotQuery(sql, resources, contributions as unknown as Record<string, unknown>[])
       setResult(next); setError('')
       setHistory(prev => [sql, ...prev.filter(x => x !== sql)].slice(0, 8))
     } catch (e) {
@@ -100,10 +101,10 @@ function SqlWorkspace() {
   )
 }
 
-function DatabaseExplorer({ onSelect }: { onSelect: (resource: CatalogResource) => void }) {
+function DatabaseExplorer({ resources, onSelect }: { resources: CatalogResource[]; onSelect: (resource: CatalogResource) => void }) {
   const [filter, setFilter] = useState<ModuleKey | 'ALL'>('ALL')
   const [query, setQuery] = useState('')
-  const resources = useMemo(() => RESOURCES.filter(r => (filter === 'ALL' || r.module === filter) && (r.name + ' ' + r.category + ' ' + r.description + ' ' + r.links.map(l=>l.url).join(' ')).toLowerCase().includes(query.toLowerCase())), [filter, query])
+  const filteredResources = useMemo(() => resources.filter(r => (filter === 'ALL' || r.module === filter || r.modules?.includes(filter)) && (r.name + ' ' + r.category + ' ' + r.description + ' ' + r.links.map(l=>l.url).join(' ')).toLowerCase().includes(query.toLowerCase())), [filter, query])
   return (
     <div className="page-stack">
       <div className="page-heading"><div><div className="eyebrow">RESOURCE REGISTRY</div><h1>Database Explorer</h1><p>Browse public data sources, papers, repositories and documentation by module.</p></div><Status tone="warning">Bundled snapshot</Status></div>
@@ -123,26 +124,65 @@ function DatabaseExplorer({ onSelect }: { onSelect: (resource: CatalogResource) 
   )
 }
 
-function ModulePage({ moduleKey, onSelect }: { moduleKey: ModuleKey; onSelect: (resource: CatalogResource) => void }) {
+function ModulePage({ moduleKey, resources, onSelect }: { moduleKey: ModuleKey; resources: CatalogResource[]; onSelect: (resource: CatalogResource) => void }) {
   const module = MODULES.find(m=>m.key===moduleKey)!
   const resources = RESOURCES.filter(r=>r.module===moduleKey)
   return <div className="page-stack">
     <div className="module-hero"><div className="module-symbol">{module.icon}</div><div><div className="eyebrow">{module.key} / QUANT MODULE</div><h1>{module.name}</h1><p>{module.description}</p></div></div>
-    <div className="module-overview"><div><span>Catalog resources</span><strong>{resources.length}</strong></div><div><span>Module key</span><strong>{module.key}</strong></div><div><span>Runtime status</span><strong className="muted-value">Not connected</strong></div></div>
-    <div className="section-heading"><h2>Registered resources</h2><span>{resources.length} records in bundled snapshot</span></div>
+    <div className="module-overview"><div><span>Catalog resources</span><strong>{moduleResources.length}</strong></div><div><span>Module key</span><strong>{module.key}</strong></div><div><span>Runtime status</span><strong className="muted-value">Not connected</strong></div></div>
+    <div className="section-heading"><h2>Registered resources</h2><span>{moduleResources.length} records from DSH Quant catalog</span></div>
     {resources.length ? <div className="resource-grid">{resources.map(r=><ResourceCard key={r.id} resource={r} onSelect={onSelect}/>)}</div> : <div className="empty-state">No public resources registered for this module in the current snapshot. New discoveries can be added through the DSH Quant resource contribution workflow.</div>}
     <div className="notice">Module navigation is available now. Live tool invocation requires a verified DSH Runtime connection and is not simulated in this workspace.</div>
   </div>
 }
 
+function RegistryTable({title,rows,columns}:{title:string;rows:Record<string,unknown>[];columns:string[]}) {
+  const [search,setSearch]=useState('')
+  const filtered=rows.filter(row=>Object.values(row).join(' ').toLowerCase().includes(search.toLowerCase()))
+  return <div className="page-stack"><div className="page-heading"><div><div className="eyebrow">DSH QUANT / DATABASE REGISTRY</div><h1>{title}</h1><p>Automatically synchronized from the canonical DSH Quant database export.</p></div><span className="ide-status success">DB SYNC</span></div><div className="search-field"><span>⌕</span><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={'Search '+title.toLowerCase()+'...'}/></div><section className="panel"><div className="panel-heading"><h3>{filtered.length} records</h3></div><div className="table-scroll"><table><thead><tr>{columns.map(col=><th key={col}>{col.replaceAll('_',' ').toUpperCase()}</th>)}</tr></thead><tbody>{filtered.map((row,i)=><tr key={String(row.contribution_id??row.module_key??row.title??i)}>{columns.map(col=><td key={col}>{String(row[col]??'')}</td>)}</tr>)}</tbody></table></div>{!filtered.length&&<div className="empty-state">No records found in the current catalog snapshot.</div>}</section></div>
+}
 export default function IdeShell({ ChartWorkbench }: Props) {
   const [page, setPage] = useState<Page>('overview')
+  const [resources, setResources] = useState<CatalogResource[]>(RESOURCES)
+  const [contributions, setContributions] = useState<CatalogContribution[]>([])
+  const [moduleReleases, setModuleReleases] = useState<CatalogModuleRelease[]>([])
+  const [catalogSnapshot, setCatalogSnapshot] = useState<CatalogSnapshot | null>(null)
+  const [catalogState, setCatalogState] = useState<'loading'|'live'|'fallback'>('loading')
+  const [catalogError, setCatalogError] = useState('')
+  const [lastSync, setLastSync] = useState('')
   const [selected, setSelected] = useState<CatalogResource | null>(null)
   const [globalSearch, setGlobalSearch] = useState('')
+  const paperRows = resources.filter(r => r.publication).map(r => ({ title: r.publication!.title, authors: r.publication!.authors, year: r.publication!.year, module: r.modules?.join(', ') ?? r.module, ssrn: r.publication!.ssrn, url: r.links.find(l => l.type === 'Paper')?.url ?? '' }))
+  const contributionRows = contributions as unknown as Record<string, unknown>[]
+  const releaseRows = moduleReleases as unknown as Record<string, unknown>[]
   const [theme, setTheme] = useState<'light'|'dark'>(() => (localStorage.getItem('dsh-quant-theme') as 'light'|'dark') || 'light')
   const [mobileNav, setMobileNav] = useState(false)
+  useEffect(() => {
+    let active = true
+    const sync = async () => {
+      try {
+        const data = await fetchCatalogSnapshot()
+        if (!active) return
+        setCatalogSnapshot(data)
+        setResources(data.resources)
+        setContributions(data.contributions)
+        setModuleReleases(data.module_releases)
+        setCatalogState('live')
+        setCatalogError('')
+        setLastSync(new Date().toLocaleTimeString())
+      } catch (error) {
+        if (active) {
+          setCatalogError((error as Error).message)
+          setCatalogState('fallback')
+        }
+      }
+    }
+    void sync()
+    const timer = window.setInterval(() => { if (active) void sync() }, 5 * 60 * 1000)
+    return () => { active = false; window.clearInterval(timer) }
+  }, [])
   const setThemeMode = (next: 'light'|'dark') => { setTheme(next); localStorage.setItem('dsh-quant-theme', next) }
-  const title = page === 'overview' ? 'Overview' : page === 'database' ? 'Database Explorer' : page === 'sql' ? 'SQL Explorer' : page === 'cron' ? 'Cron Jobs' : page === 'history' ? 'Run History' : page === 'charts' ? 'Chart Workbench' : MODULE_PAGE[page]
+  const title = page === 'overview' ? 'Overview' : page === 'database' ? 'Database Explorer' : page === 'sql' ? 'SQL Explorer' : page === 'cron' ? 'Cron Jobs' : page === 'history' ? 'Run History' : page === 'charts' ? 'Chart Workbench' : page === 'papers' ? 'Research Papers' : page === 'contributors' ? 'Contributors' : page === 'releases' ? 'Module Releases' : MODULE_PAGE[page]
   const go = (next: Page) => { setPage(next); setMobileNav(false); setGlobalSearch('') }
   const matches = globalSearch.trim() ? RESOURCES.filter(r=>(r.name+' '+r.description+' '+r.category).toLowerCase().includes(globalSearch.toLowerCase())) : []
   return (
@@ -153,7 +193,7 @@ export default function IdeShell({ ChartWorkbench }: Props) {
         <div className="topbar-search"><span>⌕</span><input value={globalSearch} onChange={e=>setGlobalSearch(e.target.value)} placeholder="Search resources, papers, providers..." />{globalSearch&&<button onClick={()=>setGlobalSearch('')}>×</button>}
           {matches.length>0&&<div className="search-popover">{matches.slice(0,7).map(r=><button key={r.id} onClick={()=>{setSelected(r);setGlobalSearch('')}}><span><strong>{r.name}</strong><small>{r.module} · {r.category}</small></span><span>↗</span></button>)}</div>}
         </div>
-        <div className="topbar-actions"><span className="snapshot-label"><i className="status-dot"/> CATALOG SNAPSHOT</span><button className="theme-toggle" onClick={()=>setThemeMode(theme==='light'?'dark':'light')}>{theme==='light'?'◐ Dark':'☼ Light'}</button></div>
+        <div className="topbar-actions"><span className="snapshot-label"><i className="status-dot"/> {catalogState === 'live' ? 'LIVE DSH CATALOG' : catalogState === 'loading' ? 'SYNCING CATALOG' : 'FALLBACK SNAPSHOT'}</span><button className="theme-toggle" onClick={()=>setThemeMode(theme==='light'?'dark':'light')}>{theme==='light'?'◐ Dark':'☼ Light'}</button></div>
       </header>
       <div className="ide-body">
         <aside className={`ide-sidebar ${mobileNav?'mobile-open':''}`}>
@@ -164,7 +204,7 @@ export default function IdeShell({ ChartWorkbench }: Props) {
             {MODULES.map(m=><button key={m.key} className={page===m.key?'nav-item active':'nav-item'} onClick={()=>go(m.key)}><Icon>{m.icon}</Icon><span>{m.key}</span><small>{m.name}</small></button>)}
             <div className="nav-label">DATABASE</div>
             <button className={page==='database'?'nav-item active':'nav-item'} onClick={()=>go('database')}><Icon>▤</Icon>Resource Explorer</button>
-            <button className={page==='sql'?'nav-item active':'nav-item'} onClick={()=>go('sql')}><Icon>⌘</Icon>SQL Workspace</button>
+            <button className={page==='sql'?'nav-item active':'nav-item'} onClick={()=>go('sql')}><Icon>⌘</Icon>SQL Workspace</button><button className={page==='papers'?'nav-item active':'nav-item'} onClick={()=>go('papers')}><Icon>▧</Icon>Research Papers</button><button className={page==='contributors'?'nav-item active':'nav-item'} onClick={()=>go('contributors')}><Icon>♙</Icon>Contributors</button><button className={page==='releases'?'nav-item active':'nav-item'} onClick={()=>go('releases')}><Icon>◷</Icon>Module Releases</button>
             <div className="nav-label">WORKSPACE</div>
             <button className={page==='charts'?'nav-item active':'nav-item'} onClick={()=>go('charts')}><Icon>▥</Icon>Charts & Reports</button>
             <div className="nav-label">SCHEDULER</div>
@@ -189,10 +229,10 @@ export default function IdeShell({ ChartWorkbench }: Props) {
               </section>
             </div>
           </div>}
-          {MODULES.some(m=>m.key===page)&&<ModulePage moduleKey={page as ModuleKey} onSelect={setSelected}/>}
-          {page==='database'&&<DatabaseExplorer onSelect={setSelected}/>}
-          {page==='sql'&&<SqlWorkspace/>}
-          {page==='charts'&&<div className="chart-workbench"><ChartWorkbench/></div>}
+          {MODULES.some(m=>m.key===page)&&<ModulePage moduleKey={page as ModuleKey} resources={resources} onSelect={setSelected}/>}
+          {page==='database'&&<DatabaseExplorer resources={resources} onSelect={setSelected}/ >}
+          {page==='sql'&&<SqlWorkspace resources={resources} contributions={contributions}/ >}
+          {page==='charts'&&<div className="chart-workbench"><ChartWorkbench/></div>}{page==='papers'&&<RegistryTable title="Research Papers" rows={paperRows} columns={['title','authors','year','module','ssrn','url']}/ >}{page==='contributors'&&<RegistryTable title="Contributors" rows={contributionRows} columns={['contributor_login','pull_request_number','contribution_title','modules','target_release','contribution_status','merged_at','pull_request_url']}/ >}{page==='releases'&&<RegistryTable title="Module Releases" rows={releaseRows} columns={['module_key','module_name','version','release_status','source_pr_url','ci_run_url','merged_at','published_at']}/ >}
           {page==='cron'&&<div className="page-stack"><div className="page-heading"><div><div className="eyebrow">SCHEDULER / JOB DEFINITIONS</div><h1>Cron Jobs</h1><p>Review scheduled research workflows.</p></div><Status tone="warning">Runtime unavailable</Status></div><div className="notice notice-warn"><strong>Scheduler not connected.</strong> These are illustrative examples only. The browser does not run background jobs; connect a verified DSH Runtime scheduler to view real jobs.</div><section className="panel"><div className="panel-heading"><h3>Example job schedule</h3><Status tone="warning">Demo data</Status></div>{DEMO_RUNS.map(r=><div className="job-row" key={r.id}><div><strong>{r.task}</strong><small>{r.module} · {r.id}</small></div><span>{r.schedule}</span><Status tone="warning">Sample</Status></div>)}</section></div>}
           {page==='history'&&<div className="page-stack"><div className="page-heading"><div><div className="eyebrow">SCHEDULER / EXECUTION LOG</div><h1>Run History</h1><p>Inspect task outcomes and research execution records.</p></div><Status tone="warning">Sample history</Status></div><div className="notice notice-warn">Runtime connector unavailable. All rows below are demonstration fixtures, not actual executions.</div><section className="panel"><div className="table-scroll"><table><thead><tr><th>Run ID</th><th>Task</th><th>Module</th><th>Last run</th><th>Status</th></tr></thead><tbody>{DEMO_RUNS.map(r=><tr key={r.id}><td><code>{r.id}</code></td><td>{r.task}</td><td>{r.module}</td><td>{r.lastRun}</td><td><Status tone={r.status==='Success'?'success':'warning'}>{r.status}</Status></td></tr>)}</tbody></table></div></section></div>}
         </main>
