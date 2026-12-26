@@ -66,5 +66,12 @@ export function serialize(g: Grid, format: 'csv' | 'json') {
     .join('\r\n')
 }
 export function resultSize(g: Grid) {
-  return g.rows.length + ' rows' + (g.truncated ? ' · first ' + maxRows + ' only' : '') + ' · ' + g.ms + ' ms'
+  return (
+    g.rows.length +
+    (g.rows.length === 1 ? ' row' : ' rows') +
+    (g.truncated ? ' · first ' + maxRows + ' only' : '') +
+    ' · ' +
+    g.ms +
+    ' ms'
+  )
 }
