@@ -91,7 +91,7 @@ function useChart(
       const s = chart.addSeries(CandlestickSeries, {
         upColor: '#1e8449', downColor: '#c0392b', wickUpColor: '#1e8449', wickDownColor: '#c0392b', borderVisible: false,
       })
-      s.setData(data.candles.map(c => ({ time: c.openTime / 1000, open: c.open, high: c.high, low: c.low, close: c.close })))
+      s.setData(data.candles.map(c => ({ time: c.openTime / 1000, open: c.open, high: c.high, low: c.low, close: c.close })) as never)
       const palette = ['#ff6a00', '#2563eb', '#7c3aed']
       data.overlays.forEach((o, i) => {
         const line = chart.addSeries(LineSeries, { color: palette[i % 3], lineWidth: 1, priceLineVisible: false })
@@ -105,12 +105,12 @@ function useChart(
       createSeriesMarkers(s, markers as never)
     } else if (kind === 'equity') {
       const area = chart.addSeries(AreaSeries, { lineColor: '#ff6a00', topColor: 'rgba(255,106,0,0.18)', bottomColor: 'rgba(255,106,0,0.02)', lineWidth: 2 })
-      area.setData(data.equity.values.map((v, i) => ({ time: time(i), value: v })))
+      area.setData(data.equity.values.map((v, i) => ({ time: time(i), value: v })) as never)
     } else if (kind === 'nav' && data.fund) {
       const net = chart.addSeries(LineSeries, { color: '#1a1a1a', lineWidth: 2, priceLineVisible: false })
-      net.setData(data.fund.navNet.map((v, i) => ({ time: time(i), value: v })))
+      net.setData(data.fund.navNet.map((v, i) => ({ time: time(i), value: v })) as never)
       const gross = chart.addSeries(LineSeries, { color: '#b9b9b2', lineWidth: 1, priceLineVisible: false })
-      gross.setData(data.equity.values.map((v, i) => ({ time: time(i), value: v })))
+      gross.setData(data.equity.values.map((v, i) => ({ time: time(i), value: v })) as never)
     }
     chart.timeScale().fitContent()
     return () => {
