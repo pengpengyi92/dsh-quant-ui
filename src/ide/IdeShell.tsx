@@ -1,5 +1,5 @@
 import { useMemo, useState, type ComponentType } from 'react'
-import { DEMO_RUNS, MODULES, RESOURCES, runSnapshotQuery, type CatalogResource, type ModuleKey, type SnapshotRow } from './catalog'
+import { DEMO_RUNS, MODULES, RESOURCES, runSnapshotQuery, type CatalogResource, type ModuleKey, type QueryRecord } from './catalog'
 import './ide.css'
 
 type Page = 'overview' | 'database' | 'sql' | 'cron' | 'history' | 'charts' | ModuleKey
@@ -62,7 +62,7 @@ function ResourceDetail({ resource, onClose }: { resource: CatalogResource; onCl
 
 function SqlWorkspace() {
   const [sql, setSql] = useState("SELECT *\nFROM resources\nWHERE module_key = 'PDAT'\nORDER BY name;")
-  const [result, setResult] = useState<{ columns: string[]; rows: SnapshotRow[]; message?: string } | null>(null)
+  const [result, setResult] = useState<{ columns: string[]; rows: QueryRecord[]; message?: string } | null>(null)
   const [error, setError] = useState('')
   const [history, setHistory] = useState<string[]>([])
   const run = () => {
