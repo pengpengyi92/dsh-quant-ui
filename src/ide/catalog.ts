@@ -149,21 +149,21 @@ export interface QueryRecord extends Record<string, unknown> { name?: string; mo
 
 export function runSnapshotQuery(sql: string, resources: CatalogResource[] = RESOURCES, contributions: Record<string, unknown>[] = []): { columns: string[]; rows: QueryRecord[]; message?: string } {
   const query = sql.trim().replace(/;$/, '')
-  if (!/^select\\s+/i.test(query)) throw new Error('Catalog SQL mode is read-only. Only SELECT statements are supported.')
-  if (/\\b(insert|update|delete|drop|alter|create|replace|attach|detach|pragma|vacuum|load_extension|union|join)\\b/i.test(query)) throw new Error('Write, schema, extension, JOIN and UNION operations are blocked.')
-  const table = query.match(/\\bfrom\\s+([a-z_]+)/i)?.[1]?.toLowerCase()
+  if (!/^select\s+/i.test(query)) throw new Error('Catalog SQL mode is read-only. Only SELECT statements are supported.')
+  if (/\b(insert|update|delete|drop|alter|create|replace|attach|detach|pragma|vacuum|load_extension|union|join)\b/i.test(query)) throw new Error('Write, schema, extension, JOIN and UNION operations are blocked.')
+  const table = query.match(/\bfrom\s+([a-z_]+)/i)?.[1]?.toLowerCase()
   let rows: QueryRecord[]
   if (table === 'resources' || table === 'v_module_catalog') rows = resources.map(r => ({item_id:r.id,name:r.name,module_key:r.modules?.join(', ')??r.module,category:r.category,status:r.status,url:r.links[0]?.url??'',links_count:r.links.length,description:r.description}))
   else if (table === 'v_module_catalog_links' || table === 'v_catalog_links') rows = resources.flatMap(r => r.links.map(l => ({item_id:r.id,display_name:r.name,module_key:r.modules?.join(', ')??r.module,link_type:l.type,label:l.label,url:l.url})))
   else if (table === 'v_module_research_papers' || table === 'research_publication') rows = resources.filter(r=>r.publication).map(r=>({item_id:r.id,title:r.publication!.title,authors_text:r.publication!.authors,publication_year:r.publication!.year,venue:r.publication!.venue,abstract_summary:r.publication!.summary,ssrn_id:r.publication!.ssrn,nber_wp_id:r.publication!.nber,module_key:r.modules?.join(', ')??r.module,url:r.links.find(l=>l.type==='Paper')?.url??''}))
   else if (table === 'v_contribution_history' || table === 'contribution_record') rows = contributions as QueryRecord[]
   else throw new Error('Unknown catalog view. Try resources, v_module_catalog_links, v_module_research_papers or v_contribution_history.')
-  const moduleMatch=query.match(/\\bmodule_key\\s*=\\s*'?(PDAT|PAAT|PCPT|PRT|PET)'?/i)
-  const searchMatch=query.match(/\\b(?:name|display_name|title|contributor_login)\\s+like\\s+'%([^']+)%'/i)
-  const limitMatch=query.match(/\\blimit\\s+(\\d+)/i)
+  const moduleMatch=query.match(/\bmodule_key\s*=\s*'?(PDAT|PAAT|PCPT|PRT|PET)'?/i)
+  const searchMatch=query.match(/\b(?:name|display_name|title|contributor_login)\s+like\s+'%([^']+)%'/i)
+  const limitMatch=query.match(/\blimit\s+(\d+)/i)
   if(moduleMatch)rows=rows.filter(r=>String(r.module_key??'').toUpperCase().includes(moduleMatch[1].toUpperCase()))
   if(searchMatch)rows=rows.filter(r=>Object.values(r).some(v=>String(v??'').toLowerCase().includes(searchMatch[1].toLowerCase())))
-  const order=query.match(/\\border\\s+by\\s+([a-z_]+)(?:\\s+(asc|desc))?/i)
+  const order=query.match(/\border\s+by\s+([a-z_]+)(?:\s+(asc|desc))?/i)
   if(order){const dir=order[2]?.toLowerCase()==='desc'?-1:1;rows.sort((a,b)=>String(a[order[1]]??'').localeCompare(String(b[order[1]]??''),undefined,{numeric:true})*dir)}
   if(limitMatch)rows=rows.slice(0,Math.min(500,Math.max(1,Number(limitMatch[1]))))
   return {columns:rows.length?Object.keys(rows[0]):[],rows,message:'Read-only SELECT subset executed against the DSH Quant SQLite catalog export; this is not a full SQLite engine.'}
