@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ComponentType } from 'react'
-import { DEMO_RUNS, MODULES, RESOURCES, runSnapshotQuery, type CatalogResource, type ModuleKey, type SnapshotRow } from './catalog'
+import { DEMO_RUNS, MODULES, RESOURCES, runSnapshotQuery, type CatalogResource, type ModuleKey, type QueryRecord } from './catalog'
 import { fetchCatalogSnapshot, type CatalogSnapshot, type CatalogContribution, type CatalogModuleRelease } from './catalog-api'
 import './ide.css'
 
@@ -63,7 +63,7 @@ function ResourceDetail({ resource, onClose }: { resource: CatalogResource; onCl
 
 function SqlWorkspace({ resources, contributions }: { resources: CatalogResource[]; contributions: CatalogContribution[] }) {
   const [sql, setSql] = useState("SELECT *\nFROM resources\nWHERE module_key = 'PDAT'\nORDER BY name;")
-  const [result, setResult] = useState<{ columns: string[]; rows: SnapshotRow[]; message?: string } | null>(null)
+  const [result, setResult] = useState<{ columns: string[]; rows: QueryRecord[]; message?: string } | null>(null)
   const [error, setError] = useState('')
   const [history, setHistory] = useState<string[]>([])
   const run = () => {
@@ -150,6 +150,13 @@ export default function IdeShell({ ChartWorkbench }: Props) {
   const [catalogState,setCatalogState]=useState<'loading'|'live'|'fallback'>('loading')
   const [catalogError,setCatalogError]=useState('')
   const [lastSync,setLastSync]=useState('')
+  const [resources,setResources]=useState<CatalogResource[]>(RESOURCES)
+  const [contributions,setContributions]=useState<CatalogContribution[]>([])
+  const [moduleReleases,setModuleReleases]=useState<CatalogModuleRelease[]>([])
+  const [catalogSnapshot,setCatalogSnapshot]=useState<CatalogSnapshot|null>(null)
+  const [catalogState,setCatalogState]=useState<'loading'|'live'|'fallback'>('loading')
+  const [catalogError,setCatalogError]=useState('')
+  const [lastSync,setLastSync]=useState('')
   const [resources, setResources] = useState<CatalogResource[]>(RESOURCES)
   const [contributions, setContributions] = useState<CatalogContribution[]>([])
   const [moduleReleases, setModuleReleases] = useState<CatalogModuleRelease[]>([])
@@ -159,6 +166,12 @@ export default function IdeShell({ ChartWorkbench }: Props) {
   const [lastSync, setLastSync] = useState('')
   const [selected, setSelected] = useState<CatalogResource | null>(null)
   const [globalSearch, setGlobalSearch] = useState('')
+  const paperRows = resources.filter(r=>r.publication).map(r=>({title:r.publication!.title,authors:r.publication!.authors,year:r.publication!.year,module:r.modules?.join(', ')??r.module,ssrn:r.publication!.ssrn,url:r.links.find(l=>l.type==='Paper')?.url??''}))
+  const contributionRows = contributions as unknown as Record<string,unknown>[]
+  const releaseRows = moduleReleases as unknown as Record<string,unknown>[]
+  const paperRows = resources.filter(r=>r.publication).map(r=>({title:r.publication!.title,authors:r.publication!.authors,year:r.publication!.year,module:r.modules?.join(', ')??r.module,ssrn:r.publication!.ssrn,url:r.links.find(l=>l.type==='Paper')?.url??''}))
+  const contributionRows = contributions as unknown as Record<string,unknown>[]
+  const releaseRows = moduleReleases as unknown as Record<string,unknown>[]
   const paperRows = resources.filter(r => r.publication).map(r => ({ title: r.publication!.title, authors: r.publication!.authors, year: r.publication!.year, module: r.modules?.join(', ') ?? r.module, ssrn: r.publication!.ssrn, url: r.links.find(l => l.type === 'Paper')?.url ?? '' }))
   const contributionRows = contributions as unknown as Record<string, unknown>[]
   const releaseRows = moduleReleases as unknown as Record<string, unknown>[]
@@ -192,6 +205,10 @@ export default function IdeShell({ ChartWorkbench }: Props) {
   const paperRows=resources.filter(r=>r.publication).map(r=>({title:r.publication!.title,authors:r.publication!.authors,year:r.publication!.year,module:r.modules?.join(', ')??r.module,ssrn:r.publication!.ssrn,url:r.links.find(l=>l.type==='Paper')?.url??''}))
   const contributionRows=contributions as unknown as Record<string,unknown>[]
   const releaseRows=moduleReleases as unknown as Record<string,unknown>[]
+  useEffect(()=>{let active=true;const sync=async()=>{try{const data=await fetchCatalogSnapshot();if(!active)return;setCatalogSnapshot(data);setResources(data.resources);setContributions(data.contributions);setModuleReleases(data.module_releases);setCatalogState('live');setCatalogError('');setLastSync(new Date().toLocaleTimeString())}catch(error){if(active){setCatalogError((error as Error).message);setCatalogState('fallback')}}};void sync();const timer=window.setInterval(()=>{if(active)void sync()},5*60*1000);return()=>{active=false;window.clearInterval(timer)}},[])
+  const paperRows=resources.filter(r=>r.publication).map(r=>({title:r.publication!.title,authors:r.publication!.authors,year:r.publication!.year,module:r.modules?.join(', ')??r.module,ssrn:r.publication!.ssrn,url:r.links.find(l=>l.type==='Paper')?.url??''}))
+  const contributionRows=contributions as unknown as Record<string,unknown>[]
+  const releaseRows=moduleReleases as unknown as Record<string,unknown>[]
   const setThemeMode = (next: 'light'|'dark') => { setTheme(next); localStorage.setItem('dsh-quant-theme', next) }
   const title = page === 'overview' ? 'Overview' : page === 'database' ? 'Database Explorer' : page === 'sql' ? 'SQL Explorer' : page === 'cron' ? 'Cron Jobs' : page === 'history' ? 'Run History' : page === 'charts' ? 'Chart Workbench' : page === 'papers' ? 'Research Papers' : page === 'contributors' ? 'Contributors' : page === 'releases' ? 'Module Releases' : MODULE_PAGE[page]
   const go = (next: Page) => { setPage(next); setMobileNav(false); setGlobalSearch('') }
@@ -215,7 +232,7 @@ export default function IdeShell({ ChartWorkbench }: Props) {
             {MODULES.map(m=><button key={m.key} className={page===m.key?'nav-item active':'nav-item'} onClick={()=>go(m.key)}><Icon>{m.icon}</Icon><span>{m.key}</span><small>{m.name}</small></button>)}
             <div className="nav-label">DATABASE</div>
             <button className={page==='database'?'nav-item active':'nav-item'} onClick={()=>go('database')}><Icon>▤</Icon>Resource Explorer</button>
-            <button className={page==='sql'?'nav-item active':'nav-item'} onClick={()=>go('sql')}><Icon>⌘</Icon>SQL Workspace</button><button className={page==='papers'?'nav-item active':'nav-item'} onClick={()=>go('papers')}><Icon>▧</Icon>Research Papers</button><button className={page==='contributors'?'nav-item active':'nav-item'} onClick={()=>go('contributors')}><Icon>♙</Icon>Contributors</button><button className={page==='releases'?'nav-item active':'nav-item'} onClick={()=>go('releases')}><Icon>◷</Icon>Module Releases</button>
+            <button className={page==='sql'?'nav-item active':'nav-item'} onClick={()=>go('sql')}><Icon>⌘</Icon>SQL Workspace</button><button className={page==='papers'?'nav-item active':'nav-item'} onClick={()=>go('papers')}><Icon>▧</Icon>Research Papers</button><button className={page==='contributors'?'nav-item active':'nav-item'} onClick={()=>go('contributors')}><Icon>♙</Icon>Contributors</button><button className={page==='releases'?'nav-item active':'nav-item'} onClick={()=>go('releases')}><Icon>◷</Icon>Module Releases</button><button className={page==='papers'?'nav-item active':'nav-item'} onClick={()=>go('papers')}><Icon>▧</Icon>Research Papers</button><button className={page==='contributors'?'nav-item active':'nav-item'} onClick={()=>go('contributors')}><Icon>♙</Icon>Contributors</button><button className={page==='releases'?'nav-item active':'nav-item'} onClick={()=>go('releases')}><Icon>◷</Icon>Module Releases</button>
             <div className="nav-label">WORKSPACE</div>
             <button className={page==='charts'?'nav-item active':'nav-item'} onClick={()=>go('charts')}><Icon>▥</Icon>Charts & Reports</button>
             <div className="nav-label">SCHEDULER</div>
@@ -243,7 +260,11 @@ export default function IdeShell({ ChartWorkbench }: Props) {
           {MODULES.some(m=>m.key===page)&&<ModulePage moduleKey={page as ModuleKey} resources={resources} onSelect={setSelected}/>}
           {page==='database'&&<DatabaseExplorer resources={resources} onSelect={setSelected}/>}
           {page==='sql'&&<SqlWorkspace resources={resources} contributions={contributions}/>}
-          {page==='charts'&&<div className="chart-workbench"><ChartWorkbench/></div>}{page==='papers'&&<RegistryTable title="Research Papers" rows={paperRows} columns={['title','authors','year','module','ssrn','url']}/>}{page==='contributors'&&<RegistryTable title="Contributors" rows={contributionRows} columns={['contributor_login','pull_request_number','contribution_title','modules','target_release','contribution_status','merged_at','pull_request_url']}/>}{page==='releases'&&<RegistryTable title="Module Releases" rows={releaseRows} columns={['module_key','module_name','version','release_status','source_pr_url','ci_run_url','merged_at','published_at']}/>}{page==='papers'&&<RegistryTable title="Research Papers" rows={paperRows} columns={['title','authors','year','module','ssrn','url']}/ >}{page==='contributors'&&<RegistryTable title="Contributors" rows={contributionRows} columns={['contributor_login','pull_request_number','contribution_title','modules','target_release','contribution_status','merged_at','pull_request_url']}/ >}{page==='releases'&&<RegistryTable title="Module Releases" rows={releaseRows} columns={['module_key','module_name','version','release_status','source_pr_url','ci_run_url','merged_at','published_at']}/ >}
+          {page==='charts'&&<div className="chart-workbench"><ChartWorkbench/></div>}
+          {page==='papers'&&<RegistryTable title="Research Papers" rows={paperRows} columns={['title','authors','year','module','ssrn','url']}/>}
+          {page==='contributors'&&<RegistryTable title="Contributors" rows={contributionRows} columns={['contributor_login','pull_request_number','contribution_title','modules','target_release','contribution_status','merged_at','pull_request_url']}/>}
+          {page==='releases'&&<RegistryTable title="Module Releases" rows={releaseRows} columns={['module_key','module_name','version','release_status','source_pr_url','ci_run_url','merged_at','published_at']}/>}
+{page==='papers'&&<RegistryTable title="Research Papers" rows={paperRows} columns={['title','authors','year','module','ssrn','url']}/>}{page==='contributors'&&<RegistryTable title="Contributors" rows={contributionRows} columns={['contributor_login','pull_request_number','contribution_title','modules','target_release','contribution_status','merged_at','pull_request_url']}/>}{page==='releases'&&<RegistryTable title="Module Releases" rows={releaseRows} columns={['module_key','module_name','version','release_status','source_pr_url','ci_run_url','merged_at','published_at']}/>}{page==='papers'&&<RegistryTable title="Research Papers" rows={paperRows} columns={['title','authors','year','module','ssrn','url']}/ >}{page==='contributors'&&<RegistryTable title="Contributors" rows={contributionRows} columns={['contributor_login','pull_request_number','contribution_title','modules','target_release','contribution_status','merged_at','pull_request_url']}/ >}{page==='releases'&&<RegistryTable title="Module Releases" rows={releaseRows} columns={['module_key','module_name','version','release_status','source_pr_url','ci_run_url','merged_at','published_at']}/ >}
           {page==='cron'&&<div className="page-stack"><div className="page-heading"><div><div className="eyebrow">SCHEDULER / JOB DEFINITIONS</div><h1>Cron Jobs</h1><p>Review scheduled research workflows.</p></div><Status tone="warning">Runtime unavailable</Status></div><div className="notice notice-warn"><strong>Scheduler not connected.</strong> These are illustrative examples only. The browser does not run background jobs; connect a verified DSH Runtime scheduler to view real jobs.</div><section className="panel"><div className="panel-heading"><h3>Example job schedule</h3><Status tone="warning">Demo data</Status></div>{DEMO_RUNS.map(r=><div className="job-row" key={r.id}><div><strong>{r.task}</strong><small>{r.module} · {r.id}</small></div><span>{r.schedule}</span><Status tone="warning">Sample</Status></div>)}</section></div>}
           {page==='history'&&<div className="page-stack"><div className="page-heading"><div><div className="eyebrow">SCHEDULER / EXECUTION LOG</div><h1>Run History</h1><p>Inspect task outcomes and research execution records.</p></div><Status tone="warning">Sample history</Status></div><div className="notice notice-warn">Runtime connector unavailable. All rows below are demonstration fixtures, not actual executions.</div><section className="panel"><div className="table-scroll"><table><thead><tr><th>Run ID</th><th>Task</th><th>Module</th><th>Last run</th><th>Status</th></tr></thead><tbody>{DEMO_RUNS.map(r=><tr key={r.id}><td><code>{r.id}</code></td><td>{r.task}</td><td>{r.module}</td><td>{r.lastRun}</td><td><Status tone={r.status==='Success'?'success':'warning'}>{r.status}</Status></td></tr>)}</tbody></table></div></section></div>}
         </main>

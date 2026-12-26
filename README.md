@@ -1,31 +1,26 @@
-# DSH Quant IDE
+# DSH Quant IDE v0.2.1
 
 🌐 **Live workbench**: https://dsh-quant-ui.pages.dev
 
-**AI-native Quantitative Research Workspace for DeepSeek Harness.**
+AI-native quantitative research workspace connected to the public DSH Quant catalog.
 
-DSH Quant IDE brings the five DSH Quant modules into one workspace:
+## v0.2.1 — Database Integration
 
-- **PDAT** — Data Explorer, public providers and data sources.
-- **PAAT** — Alpha research, public papers and factor resources.
-- **PCPT** — Model and portfolio research.
-- **PRT** — Risk analytics and public risk-library references.
-- **PET** — Execution and market-making research.
+- Automatically fetches the public JSON export generated from DSH Quant's canonical SQLite schema and seed.
+- Synchronizes all catalog resources, websites, GitHub repositories, API documentation and module ownership.
+- Reads public PAAT research-paper metadata and contributor PR history.
+- Adds Research Papers, Contributors and Module Releases views.
+- Refreshes catalog data on startup and every five minutes, with a manual Sync action.
+- SQL Explorer supports a safe read-only SELECT subset over the synchronized DSH Quant catalog snapshot.
+- Clearly identifies source commit, generation time and fallback status.
 
-## v0.2.0 IDE Shell
+## Source of truth and connection state
 
-- Three-area IDE shell with module navigation, global resource search and activity status.
-- Resource Explorer with module filters and source detail panels.
-- SQL Explorer with a constrained, read-only query subset against a clearly labelled bundled catalog snapshot.
-- Cron Jobs and Run History navigation with clearly labelled demonstration fixtures.
-- Existing Lightweight Charts workbench, JSON paste/file import and fund simulation remain available under Charts & Reports.
-- Light/dark theme and responsive navigation.
+The canonical database remains in [pengpengyi92/dsh-quant/database](https://github.com/pengpengyi92/dsh-quant/tree/master/database). A GitHub Action exports `database/catalog.json` from `database/schema.sql` + `database/seed.sql`; this UI fetches that public JSON snapshot from the DSH Quant master branch. The UI does not write to the database.
 
-## Important connection states
+If the public export cannot be fetched, the UI falls back to its small bundled sample and labels that state. The SQL workspace is a curated SELECT subset over the synchronized catalog snapshot, not a full SQLite engine.
 
-The v0.2.0 web build currently uses a **bundled public catalog snapshot**, not a live SQLite connection. The SQL Explorer supports a constrained read-only SELECT subset over that snapshot; it is not a full SQLite engine. Cron rows are demonstration fixtures because no verified DSH Runtime scheduler adapter is connected. No fake live connection or real background job execution is claimed.
-
-Full local SQLite import/query and verified DSH Runtime integration are subsequent milestones.
+Cron Jobs and Run History remain explicitly labelled demo/unavailable until a verified DSH Runtime scheduler API is connected.
 
 ## Run locally
 
@@ -36,12 +31,10 @@ npm run typecheck
 npm run build
 ```
 
-## Architecture
+## Modules
 
-- Plugin Engine: https://github.com/pengpengyi92/dsh-quant
-- Public catalog schema: https://github.com/pengpengyi92/dsh-quant/tree/master/database
-- Product specification: https://github.com/pengpengyi92/PQuant/tree/main/IDEA/2026-12-26_DSH_QUANT_IDE_V020
+PDAT Data · PAAT Alpha · PCPT Model & Portfolio · PRT Risk · PET Execution
 
-## Privacy and safety
+## Privacy
 
-The UI does not bundle private PQuant research data or credentials. SQL snapshot mode is read-only. Imported/private datasets are not uploaded by this application.
+No credentials, private datasets or PQuant Research database are imported. Only public catalog metadata is fetched.
