@@ -92,7 +92,7 @@ function SqlWorkspace() {
       {error && <div className="notice notice-error">{error}</div>}
       {result && <section className="panel">
         <div className="panel-heading"><div><h3>Query Results</h3><p>{result.rows.length} rows returned</p></div><Status tone="success">Executed</Status></div>
-        <div className="table-scroll"><table><thead><tr>{result.columns.map(col => <th key={col}>{col}</th>)}</tr></thead><tbody>{result.rows.map((row,i)=><tr key={row.name+i}><td>{row.name}</td><td><span className="module-chip">{row.module_key}</span></td><td>{row.category}</td><td>{row.status}</td><td className="url-cell">{row.url}</td></tr>)}</tbody></table></div>
+        <div className="table-scroll"><table><thead><tr>{result.columns.map(col => <th key={col}>{col}</th>)}</tr></thead><tbody>{result.rows.map((row,i)=><tr key={String(row.name??i)+i}><td>{String(row.name??'')}</td><td><span className="module-chip">{row.module_key}</span></td><td>{row.category}</td><td>{row.status}</td><td className="url-cell">{row.url}</td></tr>)}</tbody></table></div>
         <p className="result-footnote">{result.message}</p>
       </section>}
       {history.length > 0 && <section className="panel"><div className="panel-heading"><h3>Session Query History</h3><span className="muted">{history.length} recent</span></div>{history.map((item,i)=><button className="history-query" key={item+i} onClick={()=>setSql(item)}><code>{item.replace(/\s+/g,' ')}</code><span>Load ↗</span></button>)}</section>}
