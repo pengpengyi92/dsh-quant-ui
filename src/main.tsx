@@ -1,6 +1,6 @@
 import { Component, StrictMode, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import App from './App.tsx'
+import App from './App'
 import './styles.css'
 
 // 诊断层：任何运行时错误直接显示在页面上（避免白屏 + 快速定位）
