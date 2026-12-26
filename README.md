@@ -1,47 +1,35 @@
-# DSH Quant IDE
+# dsh-quant-ui
 
-🌐 **Live workbench**: https://dsh-quant-ui.pages.dev
+🌐 **Live demo**: https://dsh-quant-ui.pages.dev
 
-**AI-native Quantitative Research Workspace for DeepSeek Harness.**
 
-DSH Quant IDE brings the five DSH Quant modules into one workspace:
+**Jane Street 风格量化工作台** —— dsh-quant 的官方前端。
 
-- **PDAT** — Data Explorer, public providers and data sources.
-- **PAAT** — Alpha research, public papers and factor resources.
-- **PCPT** — Model and portfolio research.
-- **PRT** — Risk analytics and public risk-library references.
-- **PET** — Execution and market-making research.
+加载 dsh-quant 的 chart/回测数据（粘贴 JSON 或文件），渲染：
 
-## v0.2.0 IDE Shell
+- 📈 K 线 + 均线叠加 + 买卖点标记（Lightweight Charts，TradingView 出品）
+- 📉 回测净值曲线 / 基金费后净值对比
+- 🏦 量化基金模拟卡（1 亿起步 · NAV 1.00 · 管理费/高水位提成）
+- ✅ 指标选择器（Sharpe/Return/MaxDD 必有 + 可选指标勾选显示）
 
-- Three-area IDE shell with module navigation, global resource search and activity status.
-- Resource Explorer with module filters and source detail panels.
-- SQL Explorer with a constrained, read-only query subset against a clearly labelled bundled catalog snapshot.
-- Cron Jobs and Run History navigation with clearly labelled demonstration fixtures.
-- Existing Lightweight Charts workbench, JSON paste/file import and fund simulation remain available under Charts & Reports.
-- Light/dark theme and responsive navigation.
-
-## Important connection states
-
-The v0.2.0 web build currently uses a **bundled public catalog snapshot**, not a live SQLite connection. The SQL Explorer supports a constrained read-only SELECT subset over that snapshot; it is not a full SQLite engine. Cron rows are demonstration fixtures because no verified DSH Runtime scheduler adapter is connected. No fake live connection or real background job execution is claimed.
-
-Full local SQLite import/query and verified DSH Runtime integration are subsequent milestones.
-
-## Run locally
+## 使用
 
 ```sh
 npm install
-npm run dev
-npm run typecheck
-npm run build
+npm run dev      # http://localhost:5173（自动加载示例数据 public/sample.json）
+npm run build    # 产出 dist/（静态部署）
 ```
 
-## Architecture
+示例数据由 dsh-quant 生成：`npx tsx demos/gen-ui-demo-data.ts`（在 dsh-quant 仓库）。
 
-- Plugin Engine: https://github.com/pengpengyi92/dsh-quant
-- Public catalog schema: https://github.com/pengpengyi92/dsh-quant/tree/master/database
-- Product specification: https://github.com/pengpengyi92/PQuant/tree/main/IDEA/2026-12-26_DSH_QUANT_IDE_V020
+## 设计
 
-## Privacy and safety
+克制浅色 + 橙色点缀 + 等宽数据（Jane Street 美学）× Lightweight Charts 引擎。
+数据协议与 dsh-quant 的 chart 输出一致（candles/series/annotations）。
 
-The UI does not bundle private PQuant research data or credentials. SQL snapshot mode is read-only. Imported/private datasets are not uploaded by this application.
+## 路线
+
+- [x] 0.1.0 工作台（K线/净值/基金卡/指标选择器/JSON 加载）
+- [ ] dsh client plugin（ConversationNodeDefinition，成为 dsh 内真实节点）
+- [ ] dsh-chart 通用协议提炼
+- [ ] 数据标注可视化（severity 红/黄/绿）

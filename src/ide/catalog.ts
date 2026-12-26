@@ -16,14 +16,6 @@ export interface CatalogResource {
   links: CatalogLink[]
 }
 
-export const MODULES: { key: ModuleKey; name: string; description: string; icon: string }[] = [
-  { key: 'PDAT', name: 'Data', description: 'Providers, market data, SDKs and data quality', icon: '◫' },
-  { key: 'PAAT', name: 'Alpha', description: 'Papers, factors, indicators and signals', icon: '⌁' },
-  { key: 'PCPT', name: 'Model & Portfolio', description: 'ML, backtesting and portfolio research', icon: '◈' },
-  { key: 'PRT', name: 'Risk', description: 'VaR, Expected Shortfall and stress testing', icon: '◇' },
-  { key: 'PET', name: 'Execution', description: 'Execution simulation and market making', icon: '⇄' },
-]
-
 export const RESOURCES: CatalogResource[] = [
   {
     id: 'waditu-tushare', name: 'TuShare Pro', module: 'PDAT', category: 'Financial Data SDK',
@@ -101,55 +93,3 @@ export const RESOURCES: CatalogResource[] = [
     status: 'Discovery only', links: [{ label: 'GitHub repository', type: 'Repository', url: 'https://github.com/mattjackson7/monte-carlo-risk-engine' }],
   },
 ]
-
-export interface SnapshotRow {
-  name: string
-  module_key: ModuleKey
-  category: string
-  status: string
-  url: string
-}
-
-export const SNAPSHOT_ROWS: SnapshotRow[] = RESOURCES.map(resource => ({
-  name: resource.name,
-  module_key: resource.module,
-  category: resource.category,
-  status: resource.status,
-  url: resource.links[0]?.url ?? '',
-}))
-
-export interface DemoRun {
-  id: string
-  task: string
-  module: ModuleKey
-  schedule: string
-  lastRun: string
-  status: 'Success' | 'Failed' | 'Pending'
-}
-
-export const DEMO_RUNS: DemoRun[] = [
-  { id: 'DEMO-RUN-001', task: 'Daily Market Data Refresh', module: 'PDAT', schedule: 'Daily · 18:00 Asia/Shanghai', lastRun: 'Sample timestamp', status: 'Success' },
-  { id: 'DEMO-RUN-002', task: 'Weekly Factor Evaluation', module: 'PAAT', schedule: 'Monday · 09:00 Asia/Shanghai', lastRun: 'Sample timestamp', status: 'Success' },
-  { id: 'DEMO-RUN-003', task: 'Portfolio Risk Snapshot', module: 'PRT', schedule: 'Daily · 20:00 Asia/Shanghai', lastRun: 'Not run · sample', status: 'Pending' },
-]
-
-export function runSnapshotQuery(sql: string): { columns: string[]; rows: SnapshotRow[]; message?: string } {
-  const query = sql.trim().replace(/;$/, '')
-  if (!/^select\s+/i.test(query)) throw new Error('Snapshot query mode is read-only. Only SELECT statements are supported.')
-  if (/\b(insert|update|delete|drop|alter|create|replace|attach|detach|pragma|vacuum|load_extension)\b/i.test(query)) {
-    throw new Error('Write, schema and extension operations are blocked.')
-  }
-  if (!/\bfrom\s+(resources|v_module_catalog|v_module_catalog_links)\b/i.test(query)) {
-    throw new Error('Snapshot mode supports FROM resources, v_module_catalog or v_module_catalog_links.')
-  }
-  const moduleMatch = query.match(/\bmodule_key\s*=\s*'?(PDAT|PAAT|PCPT|PRT|PET)'?/i)
-  const searchMatch = query.match(/\bname\s+like\s+'%([^']+)%'/i)
-  const limitMatch = query.match(/\blimit\s+(\d+)/i)
-  let rows = [...SNAPSHOT_ROWS]
-  if (moduleMatch) rows = rows.filter(row => row.module_key === moduleMatch[1].toUpperCase())
-  if (searchMatch) rows = rows.filter(row => row.name.toLowerCase().includes(searchMatch[1].toLowerCase()))
-  if (/\border\s+by\s+name\s+desc/i.test(query)) rows.sort((a, b) => b.name.localeCompare(a.name))
-  else if (/\border\s+by\s+name/i.test(query)) rows.sort((a, b) => a.name.localeCompare(b.name))
-  if (limitMatch) rows = rows.slice(0, Math.min(100, Number(limitMatch[1])))
-  return { columns: ['name', 'module_key', 'category', 'status', 'url'], rows, message: 'Executed against the bundled read-only catalog snapshot. This is not a live SQLite connection.' }
-}

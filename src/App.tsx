@@ -1,280 +1,325 @@
-/**
- * dsh-quant-ui — Jane Street 风格量化工作台。
- * 加载 dsh-quant 的 chart/回测数据（JSON 粘贴、文件或内嵌示例），
- * 渲染 K 线、净值曲线、指标选择器与基金模拟卡。
- */
-import { useCallback, useEffect, useRef, useState } from 'react'
-import IdeShell from './ide/IdeShell'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import {
-  AreaSeries,
-  CandlestickSeries,
-  ColorType,
-  LineSeries,
-  createChart,
-  createSeriesMarkers,
-  type IChartApi,
-} from 'lightweight-charts'
+  Search,
+  Menu,
+  Sun,
+  Moon,
+  PanelBottom,
+  ChevronUp,
+  ChevronDown,
+  PlugZap,
+  Settings2,
+  X,
+  Terminal,
+  LockKeyhole,
+  Database,
+  ArrowUpFromLine,
+} from 'lucide-react'
+import Workbench, { useChartData } from './Workbench'
+import { Dashboard, LogRows, type Entry } from './app/Dashboard'
+import { Context, Badge, useConnection, ImportButtons } from './app/catalog'
+import { Explorer } from './app/Explorer'
+import { Editor } from './app/Editor'
+import { RuntimePage, useRuns } from './app/History'
+import { pages, sections, preference, remember, isModule, type Page } from './app/config'
+import { keys } from './database/types'
+import type { Run } from './runtime/adapters'
+import './ide.css'
 
-// ── dsh-quant demo 数据模型（与 dsh-quant 的 chart 协议一致） ──
-interface Candle { openTime: number; open: number; high: number; low: number; close: number; volume: number }
-interface Overlay { name: string; values: (number | null)[] }
-interface Trade { entryIndex: number; exitIndex: number | null; exitReason?: string }
-interface FundData {
-  initialCapital: number; initialNav: number; finalNavNet: number; finalAum: number;
-  peakAum: number; netReturnPct: number; grossReturnPct: number;
-  managementFeeTotal: number; performanceFeeTotal: number; navNet: number[];
-}
-interface DemoData {
-  symbol?: string; interval?: string; generatedAt?: string; strategy?: string;
-  candles: Candle[]; overlays: Overlay[];
-  equity: { name: string; values: number[] };
-  trades: Trade[];
-  metrics: Record<string, number | null>;
-  factor?: { ic: number; icir: number; turnover: number };
-  fund?: FundData;
-}
-
-
-const METRIC_LABELS: Record<string, string> = {
-  totalReturnPct: 'Total Return', maxDrawdownPct: 'Max Drawdown', sharpe: 'Sharpe',
-  annualizedVol: 'Ann. Vol', calmar: 'Calmar', sortino: 'Sortino', winRate: 'Win Rate',
-  profitFactor: 'Profit Factor', avgPeriodReturnPct: 'Avg Period R',
-}
-const METRIC_FMT: Record<string, (v: number | null) => string> = {
-  totalReturnPct: v => (v! >= 0 ? '+' : '') + v!.toFixed(2) + '%',
-  maxDrawdownPct: v => v!.toFixed(2) + '%',
-  sharpe: v => v!.toFixed(3),
-  annualizedVol: v => v!.toFixed(2) + '%',
-  calmar: v => v!.toFixed(3),
-  sortino: v => v!.toFixed(3),
-  winRate: v => v!.toFixed(1) + '%',
-  profitFactor: v => (v === null ? '∞' : v.toFixed(3)),
-  avgPeriodReturnPct: v => (v! >= 0 ? '+' : '') + v!.toFixed(3) + '%',
-}
-const REQUIRED = ['totalReturnPct', 'maxDrawdownPct', 'sharpe']
-
-function Card({ label, value, tone }: { label: string; value: string; tone?: 'pos' | 'neg' }) {
-  return (
-    <div className={'card' + (tone === 'pos' ? ' pos' : tone === 'neg' ? ' neg' : '')}>
-      <div className="card-label">{label}</div>
-      <div className="card-value">{value}</div>
-    </div>
-  )
-}
-
-function useChart(
-  containerRef: React.RefObject<HTMLDivElement>,
-  data: DemoData | null,
-  kind: 'candles' | 'equity' | 'nav',
-) {
-  const chartRef = useRef<IChartApi | null>(null)
-  useEffect(() => {
-    const el = containerRef.current
-    if (!el || !data) return
-    if (chartRef.current) {
-      chartRef.current.remove()
-      chartRef.current = null
-    }
-    const chart = createChart(el, {
-      layout: {
-        background: { type: ColorType.Solid, color: '#ffffff' },
-        textColor: '#1a1a1a',
-        fontFamily: 'SF Mono, Menlo, monospace',
-        fontSize: 11,
-      },
-      grid: { vertLines: { color: '#f0f0ec' }, horzLines: { color: '#f0f0ec' } },
-      autoSize: true,
-    })
-    chartRef.current = chart
-    const time = (i: number) => (data.candles[i]?.openTime ?? i) / 1000
-    if (kind === 'candles') {
-      const s = chart.addSeries(CandlestickSeries, {
-        upColor: '#1e8449', downColor: '#c0392b', wickUpColor: '#1e8449', wickDownColor: '#c0392b', borderVisible: false,
-      })
-      s.setData(data.candles.map(c => ({ time: c.openTime / 1000, open: c.open, high: c.high, low: c.low, close: c.close })) as never)
-      const palette = ['#ff6a00', '#2563eb', '#7c3aed']
-      data.overlays.forEach((o, i) => {
-        const line = chart.addSeries(LineSeries, { color: palette[i % 3], lineWidth: 1, priceLineVisible: false })
-        line.setData(o.values.map((v, idx) => ({ time: time(idx), value: v })).filter(p => p.value !== null) as never)
-      })
-      const markers = data.trades.flatMap(t => {
-        const m: unknown[] = [{ time: time(t.entryIndex), position: 'belowBar', color: '#1e8449', shape: 'arrowUp', text: 'B' }]
-        if (t.exitIndex !== null) m.push({ time: time(t.exitIndex), position: 'aboveBar', color: '#c0392b', shape: 'arrowDown', text: 'S' })
-        return m
-      })
-      createSeriesMarkers(s, markers as never)
-    } else if (kind === 'equity') {
-      const area = chart.addSeries(AreaSeries, { lineColor: '#ff6a00', topColor: 'rgba(255,106,0,0.18)', bottomColor: 'rgba(255,106,0,0.02)', lineWidth: 2 })
-      area.setData(data.equity.values.map((v, i) => ({ time: time(i), value: v })) as never)
-    } else if (kind === 'nav' && data.fund) {
-      const net = chart.addSeries(LineSeries, { color: '#1a1a1a', lineWidth: 2, priceLineVisible: false })
-      net.setData(data.fund.navNet.map((v, i) => ({ time: time(i), value: v })) as never)
-      const gross = chart.addSeries(LineSeries, { color: '#b9b9b2', lineWidth: 1, priceLineVisible: false })
-      gross.setData(data.equity.values.map((v, i) => ({ time: time(i), value: v })) as never)
-    }
-    chart.timeScale().fitContent()
-    return () => {
-      chartRef.current?.remove()
-      chartRef.current = null
-    }
-  }, [containerRef, data, kind])
-}
-
-function ChartWorkbench() {
-  const [text, setText] = useState('')
-  const [data, setData] = useState<DemoData | null>(null)
-  const [shown, setShown] = useState<Set<string>>(new Set(REQUIRED))
-  const [whale, setWhale] = useState(false) // 🐋 彩蛋：点击标题 3 次 → 鲸鱼游过
-  const clicks = useRef(0)
-  const candlesRef = useRef<HTMLDivElement>(null)
-  const equityRef = useRef<HTMLDivElement>(null)
-  const navRef = useRef<HTMLDivElement>(null)
-
-  useChart(candlesRef, data, 'candles')
-  useChart(equityRef, data, 'equity')
-  useChart(navRef, data, 'nav')
-
-  const loadText = useCallback(() => {
-    try {
-      const d = JSON.parse(text) as DemoData
-      setData(d)
-    } catch (e) {
-      alert('JSON 解析失败：' + (e as Error).message)
-    }
-  }, [text])
-
-  useEffect(() => {
-    fetch('./sample.json')
-      .then(r => r.json())
-      .then(d => setData(d as DemoData))
-      .catch(() => { /* no sample */ })
-  }, [])
-
-  const toggle = (k: string) => {
-    setShown(prev => {
-      const next = new Set(prev)
-      if (next.has(k)) next.delete(k); else next.add(k)
-      return next
-    })
-  }
-
-  const fund = data?.fund
-  const fmtFund = (v: number) => (v / 1e8).toFixed(3) + ' 亿'
-
-  return (
-    <div className="wrap">
-      {whale && <div className="whale">🐋</div>}
-      <header>
-        <h1
-          style={{ cursor: 'default', display: 'flex', alignItems: 'center', gap: 10 }}
-          onClick={() => {
-            clicks.current += 1
-            if (clicks.current >= 3) {
-              clicks.current = 0
-              setWhale(true)
-              setTimeout(() => setWhale(false), 5000)
-            }
-          }}
-        >
-          <img
-            src="./whale.svg"
-            alt="whale"
-            style={{ width: 44, height: 33, verticalAlign: 'middle' }}
-          />
-          dsh-quant <span className="accent">·</span> Workbench
-        </h1>
-        <div className="sub">{data ? `${data.symbol ?? ''} ${data.interval ?? ''} · ${data.generatedAt?.slice(0, 10) ?? ''}` : 'paste dsh-quant data →'}</div>
-      </header>
-
-      <div className="section-title">Data Input <span style={{ textTransform: 'none', letterSpacing: 0, color: 'var(--muted)' }}>(JSON from dsh-quant / ui-demo-data.json)</span></div>
-      <textarea
-        value={text}
-        onChange={e => setText(e.target.value)}
-        placeholder='Paste dsh-quant demo JSON here, then Load…'
-        style={{ width: '100%', height: 72, fontFamily: 'SF Mono, Menlo, monospace', fontSize: 12, padding: 8, border: '1px solid var(--line)', background: '#fff' }}
-      />
-      <div style={{ marginTop: 8, display: 'flex', gap: 8 }}>
-        <button onClick={loadText} style={btn}>Load JSON</button>
-        <label style={{ ...btn, cursor: 'pointer' }}>
-          Load file
-          <input type="file" accept=".json" style={{ display: 'none' }} onChange={async e => {
-            const f = e.target.files?.[0]
-            if (!f) return
-            setData(JSON.parse(await f.text()))
-          }} />
-        </label>
-      </div>
-
-      {data?.strategy && <><div className="section-title">Strategy</div><p className="strategy">{data.strategy}</p></>}
-
-      {fund && (
-        <>
-          <div className="section-title">Quant Fund <span style={{ textTransform: 'none', letterSpacing: 0, color: 'var(--muted)' }}>(1 亿起步 · NAV 1.00)</span></div>
-          <div className="cards">
-            <Card label="Initial Capital" value={(fund.initialCapital / 1e8).toFixed(2) + ' 亿'} />
-            <Card label="Final NAV (net)" value={fund.finalNavNet.toFixed(4)} tone={fund.finalNavNet >= 1 ? 'pos' : 'neg'} />
-            <Card label="Final AUM" value={fmtFund(fund.finalAum)} />
-            <Card label="Peak AUM" value={fmtFund(fund.peakAum)} />
-            {fund.peakAum >= fund.initialCapital * 1.5 && (
-              <div className="card" style={{ borderColor: '#ff6a00', background: '#fff8f2' }}>
-                <div className="card-label">Status</div>
-                <div className="card-value" style={{ fontSize: 18 }}>🐋 WHALE MODE</div>
-              </div>
-            )}
-            <Card label="Net Return" value={(fund.netReturnPct >= 0 ? '+' : '') + fund.netReturnPct.toFixed(2) + '%'} tone={fund.netReturnPct >= 0 ? 'pos' : 'neg'} />
-            <Card label="Mgmt Fee" value={(fund.managementFeeTotal / 1e4).toFixed(1) + ' 万'} />
-            <Card label="Perf Fee" value={(fund.performanceFeeTotal / 1e4).toFixed(1) + ' 万'} />
-          </div>
-        </>
-      )}
-
-      {data?.metrics && (
-        <>
-          <div className="section-title">Performance <span style={{ textTransform: 'none', letterSpacing: 0, color: 'var(--muted)' }}>(● required)</span></div>
-          <div className="cards">
-            {Object.keys(METRIC_LABELS).filter(k => shown.has(k)).map(k => {
-              const v = data.metrics[k]
-              const tone = (k === 'totalReturnPct' || k === 'avgPeriodReturnPct') ? (v! >= 0 ? 'pos' : 'neg') : undefined
-              return <Card key={k} label={METRIC_LABELS[k] + (REQUIRED.includes(k) ? ' ●' : '')} value={METRIC_FMT[k](v)} tone={tone} />
-            })}
-          </div>
-          <div className="section-title">Optional Metrics — select</div>
-          <div className="selector">
-            {Object.keys(METRIC_LABELS).filter(k => !REQUIRED.includes(k)).map(k => (
-              <label key={k}><input type="checkbox" checked={shown.has(k)} onChange={() => toggle(k)} />{METRIC_LABELS[k]}</label>
-            ))}
-            {data.factor && (
-              <>
-                <label><input type="checkbox" checked={shown.has('ic')} onChange={() => toggle('ic')} />Factor IC</label>
-                <label><input type="checkbox" checked={shown.has('icir')} onChange={() => toggle('icir')} />Factor ICIR</label>
-                <label><input type="checkbox" checked={shown.has('turnover')} onChange={() => toggle('turnover')} />Factor Turnover</label>
-              </>
-            )}
-          </div>
-        </>
-      )}
-
-      {data?.candles?.length ? (
-        <>
-          <div className="section-title">Price & Overlays</div>
-          <div className="panel" ref={candlesRef} style={{ height: 360 }} />
-          {data.fund && (<><div className="section-title">Fund NAV (net) vs Strategy</div><div className="panel" ref={navRef} style={{ height: 240 }} /></>)}
-          <div className="section-title">Equity Curve</div>
-          <div className="panel" ref={equityRef} style={{ height: 240 }} />
-        </>
-      ) : (
-        <p className="strategy" style={{ marginTop: 24 }}>No data yet — paste JSON or load the ui-demo-data.json from dsh-quant.</p>
-      )}
-    </div>
-  )
-}
-
-const btn: React.CSSProperties = {
-  background: '#fff', border: '1px solid var(--line)', padding: '6px 14px',
-  fontSize: 13, fontFamily: 'inherit', color: 'var(--ink)',
-}
-
-
+const now = () => new Date().toLocaleTimeString('en-GB', { hour12: false })
+const tabs: Page[] = ['dashboard', 'database', 'sql', 'PAAT', 'PCPT', 'PRT', 'PET', 'charts']
 export default function App() {
-  return <IdeShell ChartWorkbench={ChartWorkbench} />
+  const [page, setPage] = useState<Page>('dashboard')
+  const [dark, theme] = useState(() => preference('theme') === 'dark')
+  const [drawer, menu] = useState(false)
+  const [panel, expand] = useState(false)
+  const [errorsOnly, filter] = useState(false)
+  const [search, searchFor] = useState('')
+  const [term, setTerm] = useState('')
+  const [visit, bump] = useState(0)
+  const [selected, select] = useState<Run>()
+  const [logs, setLogs] = useState<Entry[]>(() => [{ text: 'Workspace opened', time: now(), error: false }])
+  const log = useCallback(
+    (text: string, error = false) => setLogs((l) => [{ text, error, time: now() }, ...l].slice(0, 80)),
+    [],
+  )
+  const c = useConnection(log)
+  const model = useChartData(),
+    runs = useRuns()
+  const main = useRef<HTMLElement>(null),
+    input = useRef<HTMLInputElement>(null)
+  const tabRef = useRef<HTMLDivElement>(null)
+  function navigate(p: Page, q = '') {
+    setPage(p)
+    menu(false)
+    setTerm(q)
+    searchFor(q)
+    bump((v) => v + 1)
+    select(undefined)
+    log(pages[p].title + ' opened')
+    if (isModule(p)) remember('module', p)
+    main.current?.scrollTo(0, 0)
+  }
+  function open(run?: Run) {
+    navigate('history')
+    select(run)
+  }
+  function toggle() {
+    theme(!dark)
+    remember('theme', dark ? 'light' : 'dark')
+  }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        input.current?.focus()
+        input.current?.select()
+      }
+      if (e.key === 'Escape') {
+        menu(false)
+        expand(false)
+      }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [])
+  useEffect(() => {
+    tabRef.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [page])
+  useEffect(() => {
+    if (model.error) log(model.error, true)
+    else if (model.data) log('Chart loaded · ' + model.source)
+  }, [model.data, model.error, model.source, log])
+  const activeTab = page === 'PDAT' ? 'database' : page
+  const lastModule = keys.find((k) => k === preference('module'))
+  const errors = logs.filter((l) => l.error)
+  const themeIcon = dark ? <Sun /> : <Moon />
+  return (
+    <Context.Provider value={c}>
+      <div className={'ide' + (dark ? ' dark' : '')}>
+        {c.picker}
+        <div className="topbar">
+          <button className="bare mobile" aria-label="Open navigation" onClick={() => menu(true)}>
+            <Menu />
+          </button>
+          <button className="brand bare" onClick={() => navigate('dashboard')}>
+            <span className="mark">
+              <i />
+              <i />
+              <i />
+            </span>
+            DSH Quant <span>IDE</span>
+          </button>
+          <form
+            className="search global"
+            onSubmit={(e) => {
+              e.preventDefault()
+              navigate('database', search.trim())
+            }}
+          >
+            <Search />
+            <input
+              type="search"
+              ref={input}
+              value={search}
+              onChange={(e) => searchFor(e.target.value)}
+              aria-label="Search resources"
+              placeholder="Search resources, names or URLs…"
+            />
+            <kbd>Ctrl K</kbd>
+          </form>
+          <div className="row right">
+            <button className="bare mode" onClick={() => navigate('sql')}>
+              <Terminal />
+              SQL Mode
+            </button>
+            <button
+              className="bare desktop"
+              aria-label="Import catalog"
+              title="Import SQLite"
+              onClick={c.choose}
+            >
+              <ArrowUpFromLine />
+            </button>
+            <button className="bare" title="Toggle theme" aria-label="Toggle theme" onClick={toggle}>
+              {themeIcon}
+            </button>
+            <button className="bare desktop" aria-label="Settings" onClick={() => navigate('settings')}>
+              <Settings2 />
+            </button>
+          </div>
+        </div>
+        <div className="body">
+          {drawer && <button className="scrim" aria-label="Close navigation" onClick={() => menu(false)} />}
+          <nav className={drawer ? 'open' : ''} aria-label="Explorer">
+            <div className="row mobile">
+              <b>Explorer</b>
+              <button className="right bare" aria-label="Hide menu" onClick={() => menu(false)}>
+                <X />
+              </button>
+            </div>
+            {sections.map(([group, items]) => (
+              <div key={group}>
+                <h3>{group}</h3>
+                {items.map((p) => {
+                  const item = pages[p]
+                  return (
+                    <button
+                      className={'nav-item ' + p}
+                      key={p}
+                      aria-current={page === p ? 'page' : undefined}
+                      onClick={() => navigate(p)}
+                    >
+                      <item.icon />
+                      {isModule(p) ? (
+                        <>
+                          <b>{p}</b>
+                          <span>{item.title}</span>
+                        </>
+                      ) : (
+                        item.title
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+            ))}
+            <div className="nav-end">
+              <button
+                className="nav-item"
+                aria-current={page === 'settings' ? 'page' : undefined}
+                onClick={() => navigate('settings')}
+              >
+                <Settings2 />
+                Settings <small className="right">v0.2.0</small>
+              </button>
+            </div>
+          </nav>
+          <div className="center">
+            <div className="tabs" ref={tabRef} role="navigation" aria-label="Workspace tabs">
+              {(tabs.includes(activeTab) ? tabs : [...tabs, activeTab]).map((p) => {
+                const item = pages[p]
+                return (
+                  <button
+                    key={p}
+                    aria-current={p === activeTab ? 'page' : undefined}
+                    onClick={() => navigate(p)}
+                  >
+                    <item.icon />
+                    {item.tab}
+                  </button>
+                )
+              })}
+            </div>
+            <main ref={main}>
+              <div className="content">
+                {page === 'dashboard' && (
+                  <Dashboard
+                    navigate={navigate}
+                    dark={dark}
+                    charts={model}
+                    logs={logs}
+                    runs={runs}
+                    open={open}
+                  />
+                )}
+                {page !== 'dashboard' && page !== 'charts' && (
+                  <div className="heading row">
+                    <h1>{page === 'database' ? 'Data Explorer' : pages[page].tab}</h1>
+                    {page === 'sql' && (
+                      <button disabled>
+                        <LockKeyhole />
+                        Agent Mode · Coming soon
+                      </button>
+                    )}
+                  </div>
+                )}
+                <div hidden={page !== 'sql'}>
+                  <Editor key={c.version} />
+                </div>
+                <div hidden={page !== 'charts'}>
+                  <Workbench model={model} dark={dark} visible={page === 'charts'} />
+                </div>
+                {['database', 'people', 'papers', 'projects', 'releases'].includes(page) || isModule(page) ? (
+                  <Explorer
+                    key={visit + '-' + c.version}
+                    page={page}
+                    navigate={navigate}
+                    owner={isModule(page) ? page : ''}
+                    initial={term}
+                  />
+                ) : null}
+                {(page === 'history' || page === 'jobs') && (
+                  <RuntimePage model={runs} jobs={page === 'jobs'} selected={selected} open={open} />
+                )}
+                {page === 'settings' && (
+                  <div className="box details">
+                    <h2>Appearance</h2>
+                    <button onClick={toggle}>
+                      {themeIcon}Switch to {dark ? 'light' : 'dark'} theme
+                    </button>
+                    {lastModule && (
+                      <button onClick={() => navigate(lastModule)}>Last module · {lastModule}</button>
+                    )}
+                    <h2>Data source</h2>
+                    <Badge />
+                    <ImportButtons />
+                    <p>
+                      Use a public DSH Quant catalog only. Files, SQL history and saved snippets stay in
+                      memory for this connection. Theme and last module are saved on this device.
+                    </p>
+                    <h2>Research mode</h2>
+                    <p>SQL Mode · read-only</p>
+                    <button disabled>Agent Mode · Coming soon</button>
+                    <p>Runtime connector unavailable</p>
+                  </div>
+                )}
+              </div>
+            </main>
+            {panel && (
+              <section className="activity-panel">
+                <div className="row block">
+                  <button aria-pressed={!errorsOnly} onClick={() => filter(false)}>
+                    Execution logs
+                  </button>
+                  <button aria-pressed={errorsOnly} onClick={() => filter(true)}>
+                    Errors ({errors.length})
+                  </button>
+                  <button className="bare right" onClick={() => open()}>
+                    Demo History · {runs.runs.length} runs
+                  </button>
+                </div>
+                <LogRows logs={errorsOnly ? errors : logs} />
+                {errorsOnly && !errors.length && <p className="block">No errors</p>}
+              </section>
+            )}
+          </div>
+        </div>
+        <footer>
+          <button className="bare" aria-expanded={panel} onClick={() => expand(!panel)}>
+            <PanelBottom />
+            Activity {panel ? <ChevronDown /> : <ChevronUp />}
+          </button>
+          <span>{c.loading ? 'Loading…' : 'Idle'}</span>
+          <button
+            className="bare"
+            onClick={() => {
+              filter(true)
+              expand(true)
+            }}
+          >
+            {errors.length} errors
+          </button>
+          <button className="bare right" onClick={() => navigate('database')}>
+            <Database />
+            <Badge />
+          </button>
+          <button className="bare runtime-status" onClick={() => navigate('jobs')}>
+            <PlugZap />
+            Runtime connector unavailable
+          </button>
+        </footer>
+      </div>
+    </Context.Provider>
+  )
 }
